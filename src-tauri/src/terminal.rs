@@ -4,11 +4,12 @@ use std::{
     collections::HashMap,
     io::{Read, Write},
     sync::{
-        Mutex,
+        Arc, Mutex, mpsc,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
-use tauri::{Manager, ipc::Channel};
+use tauri::{Listener, Manager, ipc::Channel};
 use tauri_plugin_fs::FsExt;
 use std::path::{Path, PathBuf};
 
@@ -16,12 +17,15 @@ struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    progress: mpsc::Sender<usize>,
     /// Label of the window that started the session.
     owner: String,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
+        // Wake a reader waiting for xterm when the tab/window has closed.
+        let _ = self.progress.send(0);
         let _ = self.killer.kill();
     }
 }
@@ -35,6 +39,77 @@ pub enum TerminalEvent {
     Output(Vec<u8>),
     Exit,
     Error(String),
+}
+
+const OUTPUT_BATCH: usize = 32 * 1024;
+const OUTPUT_WINDOW: usize = 256 * 1024;
+
+#[derive(Default)]
+struct OutputBatch {
+    bytes: Vec<u8>,
+    scheduled: bool,
+    failed: bool,
+}
+
+impl OutputBatch {
+    // Serialize timer, size and EOF flushes so the last bytes always precede Exit.
+    fn flush(&mut self, output: &Channel<TerminalEvent>) {
+        if !self.bytes.is_empty() && !self.failed {
+            let data = std::mem::take(&mut self.bytes);
+            self.failed = output.send(TerminalEvent::Output(data)).is_err();
+        }
+    }
+}
+
+fn forward_output(
+    mut reader: impl Read,
+    output: &Channel<TerminalEvent>,
+    progress: mpsc::Receiver<usize>,
+) {
+    let batch = Arc::new(Mutex::new(OutputBatch::default()));
+    let mut outstanding = 0usize;
+    let mut buffer = [0u8; 8192];
+    loop {
+        // A slow renderer applies pressure to the PTY instead of accumulating
+        // IPC payloads. Allow progress even if a WebView loses an acknowledgement.
+        while outstanding >= OUTPUT_WINDOW {
+            match progress.recv_timeout(Duration::from_secs(2)) {
+                Ok(0) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(count) => outstanding = outstanding.saturating_sub(count),
+                Err(mpsc::RecvTimeoutError::Timeout) => outstanding -= OUTPUT_BATCH,
+            }
+        }
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) => {
+                batch.lock().unwrap().flush(output);
+                let _ = output.send(TerminalEvent::Error(error.to_string()));
+                return;
+            }
+        };
+        outstanding += count;
+        let mut pending = batch.lock().unwrap();
+        if pending.failed { return; }
+        pending.bytes.extend_from_slice(&buffer[..count]);
+        if pending.bytes.len() >= OUTPUT_BATCH {
+            pending.flush(output);
+            if pending.failed { return; }
+        } else if !pending.scheduled {
+            pending.scheduled = true;
+            let batch = Arc::downgrade(&batch);
+            let output = output.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                std::thread::sleep(Duration::from_millis(16));
+                if let Some(batch) = batch.upgrade() {
+                    let mut pending = batch.lock().unwrap();
+                    pending.scheduled = false;
+                    pending.flush(&output);
+                }
+            });
+        }
+    }
+    batch.lock().unwrap().flush(output);
 }
 
 /// Windows `canonicalize` returns verbatim `\\?\` paths, which CMD and
@@ -88,7 +163,7 @@ pub async fn terminal_start(
         let pair = native_pty_system()
             .openpty(size(cols, rows)?)
             .map_err(|e| e.to_string())?;
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         #[cfg(windows)]
         let shell = "powershell.exe".to_string();
@@ -128,35 +203,27 @@ pub async fn terminal_start(
             .spawn_command(command)
             .map_err(|e| e.to_string())?;
         drop(pair.slave);
+        let (progress, consumed) = mpsc::channel();
+        let ack = progress.clone();
+        let listener = window.listen(format!("terminal-consumed-{}", output.id()), move |event| {
+            if let Ok(bytes @ 1..=OUTPUT_WINDOW) = event.payload().parse::<usize>() {
+                let _ = ack.send(bytes);
+            }
+        });
         sessions.insert(
             id.clone(),
             Session {
                 master: pair.master,
                 writer,
                 killer: child.clone_killer(),
+                progress,
                 owner,
             },
         );
         drop(sessions);
         std::thread::spawn(move || {
-            let mut buffer = [0u8; 8192];
-            loop {
-                match reader.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(count) => {
-                        if output
-                            .send(TerminalEvent::Output(buffer[..count].to_vec()))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    Err(error) => {
-                        let _ = output.send(TerminalEvent::Error(error.to_string()));
-                        break;
-                    }
-                }
-            }
+            forward_output(reader, &output, consumed);
+            window.unlisten(listener);
             let removed = app
                 .state::<Terminals>()
                 .0
@@ -354,6 +421,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn batches_output_and_flushes_the_tail_in_order() {
+        let input: Vec<u8> = (0..OUTPUT_WINDOW + 71).map(|i| i as u8).collect();
+        let (tx, rx) = mpsc::channel();
+        let (progress, consumed) = mpsc::channel();
+        let channel = Channel::new(move |body| {
+            let tauri::ipc::InvokeResponseBody::Json(json) = body else { panic!("expected JSON"); };
+            let event: serde_json::Value = serde_json::from_str(&json).unwrap();
+            let bytes: Vec<u8> = serde_json::from_value(event["data"].clone()).unwrap();
+            progress.send(bytes.len()).unwrap();
+            tx.send(bytes).unwrap();
+            Ok(())
+        });
+        forward_output(input.as_slice(), &channel, consumed);
+        let batches: Vec<_> = rx.try_iter().collect();
+        assert!(batches.iter().any(|batch| batch.len() > 8192));
+        assert_eq!(batches.concat(), input);
+    }
+
+    #[test]
+    fn close_releases_a_reader_waiting_for_the_renderer() {
+        let (progress, consumed) = mpsc::channel();
+        progress.send(0).unwrap();
+        let mut input = std::io::repeat(1).take(2 * OUTPUT_WINDOW as u64);
+        forward_output(&mut input, &Channel::new(|_| Ok(())), consumed);
+        assert_eq!(input.limit(), OUTPUT_WINDOW as u64);
+    }
+
+    #[test]
     fn dropping_session_terminates_shell() {
         let pair = native_pty_system().openpty(size(80, 24).unwrap()).unwrap();
         let writer = pair.master.take_writer().unwrap();
@@ -370,6 +465,7 @@ mod tests {
             master: pair.master,
             writer,
             killer: child.clone_killer(),
+            progress: mpsc::channel().0,
             owner: "main".to_string(),
         };
         drop(session);

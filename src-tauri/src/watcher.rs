@@ -1,9 +1,10 @@
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
+    time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -94,19 +95,34 @@ pub async fn watch_folder(
             return Ok(());
         }
         let root = folder.clone();
+        let pending = Arc::new(Mutex::new(HashSet::new()));
         let mut watcher = recommended_watcher(move |result: notify::Result<Event>| {
             let Ok(event) = result else { return; };
-            let paths: Vec<String> = event
-                .paths
-                .iter()
-                .map(|changed| plain_path(changed))
-                .filter(|changed| !is_ignored(&root, changed))
-                .map(|changed| changed.to_string_lossy().into_owned())
-                .collect();
-            if paths.is_empty() {
-                return;
+            let Ok(mut paths) = pending.lock() else { return; };
+            let first = paths.is_empty();
+            for changed in event.paths {
+                let path = plain_path(&changed);
+                if !is_ignored(&root, &path) {
+                    paths.insert(path.into_os_string().to_string_lossy().into_owned());
+                }
             }
-            let _ = window.emit("fs-changed", FsChanged { paths });
+            if !first || paths.is_empty() { return; }
+            drop(paths);
+
+            // One delayed flush per burst. Dropping the watcher cancels the
+            // pending batch without a permanent timer or worker per folder.
+            let batch = Arc::downgrade(&pending);
+            let window = window.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                std::thread::sleep(Duration::from_millis(40));
+                let Some(batch) = batch.upgrade() else { return; };
+                let Ok(mut paths) = batch.lock() else { return; };
+                let changed = std::mem::take(&mut *paths);
+                drop(paths);
+                let _ = window.emit_to(window.label(), "fs-changed", FsChanged {
+                    paths: changed.into_iter().collect(),
+                });
+            });
         })
         .map_err(|e| format!("Cannot watch folder: {e}"))?;
         watcher

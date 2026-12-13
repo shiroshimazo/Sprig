@@ -38,15 +38,40 @@ fn changes(text: &str) -> Result<Vec<Change>, String> {
     let mut entries = text.split('\0').filter(|s| !s.is_empty());
     let mut result = Vec::new();
     while let Some(entry) = entries.next() {
-        if entry.len() < 4 || !entry.is_char_boundary(3) { return Err("Invalid Git status record.".into()); }
-        let index = entry.as_bytes()[0] as char;
-        let worktree = entry.as_bytes()[1] as char;
-        let original = if matches!(index, 'R' | 'C') || matches!(worktree, 'R' | 'C') {
+        // Porcelain v2 paths may contain any whitespace, including leading spaces.
+        if let Some(path) = entry.strip_prefix("? ") {
+            result.push(Change { path: path.into(), original: None, index: '?', worktree: '?' });
+            continue;
+        }
+        let (kind, rest) = entry.split_once(' ').ok_or("Invalid Git status record.")?;
+        let (xy, rest) = rest.split_once(' ').ok_or("Missing Git status codes.")?;
+        let fields = match kind {
+            "1" => 7, // submodule, three modes, two hashes, path
+            "2" => 8, // also includes the rename/copy score
+            "u" => 9, // submodule, four modes, three hashes, path
+            _ => return Err("Unknown Git status record.".into()),
+        };
+        let path = rest.splitn(fields, ' ').nth(fields - 1)
+            .filter(|path| !path.is_empty()).ok_or("Missing Git path.")?;
+        let [index, worktree] = *xy.as_bytes() else { return Err("Invalid Git status codes.".into()); };
+        let code = |byte| if byte == b'.' { ' ' } else { byte as char };
+        let original = if kind == "2" {
             Some(entries.next().ok_or("Missing rename source.")?.to_string())
         } else { None };
-        result.push(Change { path: entry[3..].into(), original, index, worktree });
+        result.push(Change { path: path.into(), original, index: code(index), worktree: code(worktree) });
     }
     Ok(result)
+}
+
+fn status(root: &Path, untracked: &str) -> Result<Vec<Change>, String> {
+    // Tree, Source Control and stage validation can run in separate windows.
+    static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _scan = SCAN.lock().map_err(|e| e.to_string())?;
+    changes(&git(root, &["--no-optional-locks", "status", "--porcelain=v2", "-z", untracked])?)
+}
+
+fn has_head(root: &Path) -> Result<bool, String> {
+    Ok(run(root, &["rev-parse", "--verify", "HEAD"])?.status.success())
 }
 
 #[derive(Serialize)]
@@ -78,7 +103,7 @@ fn absolute_path(root: &Path, relative: &str) -> PathBuf {
 pub async fn git_status(app: tauri::AppHandle, path: PathBuf) -> Result<Vec<StatusEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = repository(&app, &path)?;
-        let rows = changes(&git(&root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?)?;
+        let rows = status(&root, "--untracked-files=all")?;
         Ok(rows
             .into_iter()
             .map(|row| StatusEntry {
@@ -93,11 +118,11 @@ pub async fn git_status(app: tauri::AppHandle, path: PathBuf) -> Result<Vec<Stat
 }
 
 fn snapshot(root: &Path) -> Result<Snapshot, String> {
-    let changes = changes(&git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?)?;
+    let changes = status(root, "--untracked-files=normal")?;
     let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .or_else(|_| git(root, &["rev-parse", "--short", "HEAD"]).map(|sha| format!("Detached at {}", sha.trim())))?;
     let mut commits = Vec::new();
-    if run(root, &["rev-parse", "--verify", "HEAD"])?.status.success() {
+    if has_head(root)? {
         let log = git(root, &["log", "-100", "--date=iso-strict", "--format=%H%x00%s%x00%an%x00%aI", "-z"])?;
         let fields: Vec<_> = log.trim_end_matches('\0').split('\0').collect();
         for row in fields.chunks_exact(4) {
@@ -123,11 +148,11 @@ pub async fn git_action(app: tauri::AppHandle, path: PathBuf, action: Action, fi
         match action {
             Action::Stage | Action::Unstage => {
                 let file = file.ok_or("Select a changed file.")?;
-                let current = snapshot(&root)?;
-                let change = current.changes.iter().find(|c| c.path == file).ok_or("File status changed. Refresh and try again.")?;
+                let current = status(&root, "--untracked-files=normal")?;
+                let change = current.iter().find(|c| c.path == file).ok_or("File status changed. Refresh and try again.")?;
                 let mut args = match action {
                     Action::Stage => vec!["add", "--"],
-                    _ if current.commits.is_empty() => vec!["rm", "--cached", "--"],
+                    _ if !has_head(&root)? => vec!["rm", "--cached", "--"],
                     _ => vec!["restore", "--staged", "--"],
                 };
                 args.push(&file);
@@ -150,13 +175,18 @@ mod tests {
     use super::*;
     #[test]
     fn parses_changes_and_renames_without_splitting_paths() {
-        let rows = changes(" M file with spaces\0R  new\nname\0old name\0?? new.txt\0").unwrap();
-        assert_eq!(rows.len(), 3);
+        let rows = changes("1 .M N... 100644 100644 100644 a b  file with spaces\0\
+            2 R. N... 100644 100644 100644 a b R100 new\nname\0old name\0? new.txt\0\
+            u UU N... 100644 100644 100644 100644 a b c conflict.txt\0").unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0].path, " file with spaces");
+        assert_eq!(rows[0].index, ' ');
         assert_eq!(rows[0].worktree, 'M');
         assert_eq!(rows[1].path, "new\nname");
         assert_eq!(rows[1].original.as_deref(), Some("old name"));
         assert_eq!(rows[2].index, '?');
-        assert!(changes("R  missing\0").is_err());
+        assert_eq!(rows[3].path, "conflict.txt");
+        assert!(changes("2 R. N... 100644 100644 100644 a b R100 missing\0").is_err());
     }
     #[test]
     fn reads_empty_repository_without_creating_commits() {

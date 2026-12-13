@@ -5,6 +5,7 @@ type CaretPosition = { left: number; top: number; height: number; color?: string
 
 export function createSmoothCaret(host: HTMLElement, measure: () => CaretPosition | null, native?: (hidden: boolean) => void) {
   const layer = document.createElement("div");
+  layer.hidden = true;
   layer.className = "smooth-caret-layer";
   layer.setAttribute("aria-hidden", "true");
   const caret = document.createElement("div");
@@ -68,7 +69,10 @@ export function createSmoothCaret(host: HTMLElement, measure: () => CaretPositio
       native?.(true);
     }
   };
-  const update = () => { if (!disposed && !frame) frame = requestAnimationFrame(draw); };
+  const update = () => {
+    if (disposed || frame || (!visible && !host.contains(document.activeElement))) return;
+    frame = requestAnimationFrame(draw);
+  };
   const startComposition = () => { composing = true; hide(); };
   const endComposition = () => { composing = false; update(); };
   const events = ["focusin", "focusout", "input", "keyup", "pointerup", "selectionchange", "scroll"];

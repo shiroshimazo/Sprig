@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -6,14 +6,12 @@ import { DETACHED_LABEL, MAIN_LABEL } from "./terminalRelay";
 import type { DetachedWindowMessage } from "./terminalRelay";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { animate } from "animejs";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowUpRightIcon, CommandLineIcon, File01Icon, FilePlusIcon, Folder01Icon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
 import { beyondDragThreshold, isOutsideWindow, type WindowBounds } from "./terminalDrag";
 import ResizeHandle from "./ResizeHandle";
 import FolderTree from "./FolderTree";
 import FileTypeIcon from "./FileTypeIcon";
-import CodeEditor from "./CodeEditor";
 import ImagePreview from "./ImagePreview";
 import { imageMediaType } from "./imageFormats";
 import TerminalPanel from "./TerminalPanel";
@@ -27,9 +25,18 @@ import type { TerminalIconId } from "./terminalIcons";
 import { fileName, isInsideFolder, normalizePath } from "./filePaths";
 import QuickOpen from "./QuickOpen";
 import { toast } from "./components/ui/toast-stack";
-import "./App.css";
+
+const CodeEditor = lazy(() => import("./CodeEditor"));
 
 type TerminalTab = { id: string; name: string; cwd: string | null; icon?: TerminalIconId; detached?: boolean; sessionId?: string; detachOnReady?: boolean };
+
+type Position = { line: number; column: number };
+
+function CursorPosition({ ref }: { ref: Ref<(position: Position) => void> }) {
+  const [{ line, column }, setPosition] = useState({ line: 1, column: 1 });
+  useImperativeHandle(ref, () => setPosition, []);
+  return <span className="cursor-position" aria-label={`Line ${line}, column ${column}`}>Ln {line}, Col {column}</span>;
+}
 
 function App() {
   const windows = isWindows();
@@ -40,7 +47,8 @@ function App() {
   const [filePath, setFilePath] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [quickOpenVisible, setQuickOpenVisible] = useState(false);
-  const [cursorPosition, setCursorPosition] = useState({ line: 1, column: 1 });
+  const cursorPosition = useRef<((position: Position) => void) | null>(null);
+  const setCursorPosition = useCallback((position: Position) => cursorPosition.current?.(position), []);
   const [folderPath, setFolderPath] = useState<string | null>(null);
   // The last open folder is restored on startup and saved whenever it
   // changes, so the folder survives closing the app or shutting down the PC.
@@ -54,7 +62,7 @@ function App() {
   const bumpGitStatus = useCallback(() => setGitRevision((revision) => revision + 1), []);
   const sourceControl = useSourceControl(folderPath, sidebarMode === "source", bumpGitStatus);
   const { refresh: refreshSourceControl } = sourceControl;
-  const changedPaths = useGitStatus(folderPath, gitRevision);
+  const changedPaths = useGitStatus(folderPath, gitRevision, sidebarMode === "files");
   const nextTerminalNumber = useRef(2);
   const [terminals, setTerminals] = useState<TerminalTab[]>(() => [{ id: crypto.randomUUID(), name: "Terminal 1", cwd: null }]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(() => terminals[0].id);
@@ -269,8 +277,10 @@ function App() {
   const activePath = useRef<string | null>(null);
   const updateContent = useCallback((content: string) => {
     const document = activePath.current ? documents.current.get(activePath.current) : undefined;
-    if (document) document.current = content;
-    setContentRevision((revision) => revision + 1);
+    if (!document) return;
+    const wasDirty = document.current !== document.saved;
+    document.current = content;
+    if (wasDirty !== (content !== document.saved)) setContentRevision((revision) => revision + 1);
   }, []);
 
   const [loadingPath, setLoadingPath] = useState<string | null>(null);
@@ -326,16 +336,16 @@ function App() {
     if (!promptPath || !dialog) return;
     dialog.showModal();
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const animation = reducedMotion.matches ? null : animate(dialog, {
-      opacity: [0, 1],
+    const animation = reducedMotion.matches ? null : dialog.animate({ opacity: [0, 1] }, {
       duration: 120,
-      ease: "outQuad",
+      // Equivalent quadratic ease-out with linear time.
+      easing: "cubic-bezier(0.333333, 0.666667, 0.666667, 1)",
     });
-    const finish = () => { if (reducedMotion.matches) animation?.complete(); };
+    const finish = () => { if (reducedMotion.matches) animation?.finish(); };
     reducedMotion.addEventListener("change", finish);
     return () => {
       reducedMotion.removeEventListener("change", finish);
-      animation?.revert();
+      animation?.cancel();
     };
   }, [promptPath]);
 
@@ -803,7 +813,7 @@ function App() {
                   {previewType ? "Show Source" : "Show Preview"}
                 </button>
               )}
-              {filePath && !previewType && <span className="cursor-position" aria-label={`Line ${cursorPosition.line}, column ${cursorPosition.column}`}>Ln {cursorPosition.line}, Col {cursorPosition.column}</span>}
+              {filePath && !previewType && <CursorPosition ref={cursorPosition} />}
             </div>
             {loadingPath && <p className="file-message" role="status">Opening {loadingPath}...</p>}
             {fileError && (
@@ -820,7 +830,9 @@ function App() {
             )}
             {filePath ? (
               <>
-                <CodeEditor content={fileContent} path={previewType ? null : filePath} onChange={updateContent} onPositionChange={setCursorPosition} invalidated={invalidated} />
+                <Suspense fallback={null}>
+                  <CodeEditor content={fileContent} path={previewType ? null : filePath} onChange={updateContent} onPositionChange={setCursorPosition} invalidated={invalidated} />
+                </Suspense>
                 {previewType && <ImagePreview key={filePath} path={filePath} mediaType={previewType} source={previewType === "image/svg+xml" ? documents.current.get(filePath)?.current : undefined} />}
               </>
             ) : (
@@ -919,7 +931,13 @@ function App() {
                   className="terminal-pane"
                 >
                   <TerminalPanel cwd={tab.cwd} name={tab.name} onIconChange={(icon) => {
-                    setTerminals((current) => current.map((item) => item.id === tab.id && item.icon !== icon ? { ...item, icon } : item));
+                    setTerminals((current) => {
+                      const index = current.findIndex((item) => item.id === tab.id);
+                      if (index < 0 || current[index].icon === icon) return current;
+                      const next = [...current];
+                      next[index] = { ...current[index], icon };
+                      return next;
+                    });
                   }} ref={(view) => { if (view) terminalViews.current.set(tab.id, view); else terminalViews.current.delete(tab.id); }} onSessionReady={(sessionId) => {
                     setTerminals((current) => current.map((item) => item.id === tab.id ? { ...item, sessionId } : item));
                   }} onCloseRequested={() => closeTerminal(tab.id)} onDetachedChange={(detached) => {

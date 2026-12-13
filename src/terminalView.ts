@@ -160,7 +160,14 @@ export function createTerminalView(element: HTMLElement, handlers: {
   const fit = () => {
     if (!disposed && handlers.canFit() && element.clientWidth > 0 && element.clientHeight > 0) fitAddon.fit();
   };
-  const observer = new ResizeObserver(fit);
+  let fitFrame = 0;
+  const observer = new ResizeObserver(([entry]) => {
+    if (fitFrame || !entry.contentRect.width || !entry.contentRect.height) return;
+    fitFrame = requestAnimationFrame(() => {
+      fitFrame = 0;
+      fit();
+    });
+  });
   observer.observe(element);
   // xterm measures the cell size once, when the terminal opens. A webfont that
   // finishes loading after that leaves the grid sized for the fallback font, so the
@@ -174,6 +181,7 @@ export function createTerminalView(element: HTMLElement, handlers: {
   });
   return { terminal, fit, report, suggestions, dispose: () => {
     disposed = true;
+    cancelAnimationFrame(fitFrame);
     motion.removeEventListener("change", updateMotion);
     cursorFrame.dispose(); cursorSelection.dispose(); caret.dispose();
     suggestions.dispose(); input.dispose(); app.dispose(); frame.dispose(); dimensions.dispose(); observer.disconnect(); terminal.dispose();

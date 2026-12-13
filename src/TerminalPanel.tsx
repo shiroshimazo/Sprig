@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createTerminalView } from "./terminalView";
 import { createTerminalSnapshot } from "./terminalSnapshot";
 import { DETACHED_LABEL, TerminalRelay } from "./terminalRelay";
@@ -68,9 +69,22 @@ export default function TerminalPanel({ cwd, name, onDetachedChange, onCloseRequ
     });
     const { terminal } = view;
     const serialize = createTerminalSnapshot(terminal);
+    const output = isTauri() ? new Channel<TerminalEvent>() : null;
+    let consumed = 0;
+    const acknowledge = (bytes: number) => {
+      if (disposed || !output) return;
+      consumed += bytes;
+      if (consumed < 64 * 1024) return;
+      const count = consumed;
+      consumed = 0;
+      void emitTo(getCurrentWindow().label, `terminal-consumed-${output.id}`, count).catch(view.report);
+    };
     const relay = new TerminalRelay((event) => {
       if (disposed) return;
-      if (event.type === "output") terminal.write(new Uint8Array(event.data));
+      if (event.type === "output") {
+        const data = new Uint8Array(event.data);
+        terminal.write(data, () => acknowledge(data.length));
+      }
       else if (event.type === "error") view.report(event.data);
       else {
         exited = true; connected = false; terminal.options.disableStdin = true;
@@ -133,8 +147,7 @@ export default function TerminalPanel({ cwd, name, onDetachedChange, onCloseRequ
         .catch((error) => { view.report(error); dock(); });
     };
     view.fit();
-    if (isTauri()) {
-      const output = new Channel<TerminalEvent>();
+    if (output) {
       output.onmessage = (event) => { if (!disposed) relay.receive(event); };
       void invoke("terminal_start", { id, cols: terminal.cols, rows: terminal.rows, output, cwd }).then(async () => {
         if (disposed) { await invoke("terminal_stop", { id }); return; }

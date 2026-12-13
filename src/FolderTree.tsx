@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { FileTree, FileTreeFile, FileTreeFolder } from "./components/motion/file-tree";
 import { toast } from "./components/ui/toast-stack";
 import FileTypeIcon from "./FileTypeIcon";
 import FileTreeMenu, { type ChangeTreeEntry, type FileTreeMenuTarget } from "./FileTreeMenu";
-import { isInsideFolder } from "./filePaths";
+import { changedTreePaths, isInsideFolder, normalizePath } from "./filePaths";
 
 export type FileEntry = {
   name: string;
@@ -40,7 +40,8 @@ const LOADING_SUFFIX = "::loading";
 const EMPTY_SUFFIX = "::empty";
 // Disk changes arrive in bursts (a copy, a checkout, a build), so the tree
 // waits for the burst to settle before it re-reads the folders.
-const RELOAD_DEBOUNCE_MS = 120;
+// The native watcher already collects the first 40 ms of a burst.
+const RELOAD_DEBOUNCE_MS = 80;
 
 export default function FolderTree({ path, name = path, activePath, onOpenFile, changeEntry, creation, onCreationDone, changedPaths = [], refreshToken, onFilesChanged }: FolderTreeProps) {
   const cache = useRef(new Map<string, CacheEntry>());
@@ -79,15 +80,8 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
 
   // A file is marked when it has changes that are not committed yet. A folder
   // is marked when it holds a file with such changes.
-  const changed = useMemo(() => new Set(changedPaths), [changedPaths]);
-  const isChanged = useCallback((target: string) => {
-    if (!changed.size) return false;
-    if (changed.has(target)) return true;
-    for (const entry of changed) {
-      if (entry.startsWith(`${target}\\`) || entry.startsWith(`${target}/`)) return true;
-    }
-    return false;
-  }, [changed]);
+  const changed = useMemo(() => changedTreePaths(changedPaths), [changedPaths]);
+  const expanded = useMemo(() => new Set(expandedIds), [expandedIds]);
 
   const load = useCallback(async (folder: string): Promise<void> => {
     if (pending.current.has(folder)) return;
@@ -139,24 +133,10 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
   // queues them for a re-read.
   const handleDiskChange = useCallback((changed: string[]) => {
     if (!changed.length) return;
-    const loaded = [...cache.current.keys()];
-    const affected = new Set<string>();
-    let reloadAll = false;
-    for (const target of changed) {
-      let matched = false;
-      for (const folder of loaded) {
-        if (isInsideFolder(folder, target)) {
-          affected.add(folder);
-          matched = true;
-        }
-      }
-      // A change under the workspace root that matches no loaded folder means
-      // the reported path is spelled differently than the cached keys. Every
-      // loaded folder is re-read then, so a path format mismatch can never
-      // make the tree miss an update.
-      if (!matched && isInsideFolder(rootPath.current, target)) reloadAll = true;
-    }
-    if (reloadAll) for (const folder of loaded) affected.add(folder);
+    const touched = changedTreePaths(changed.map(normalizePath));
+    const affected = [...cache.current.keys()].filter((folder) =>
+      touched.has(normalizePath(folder)) ||
+      (folder === rootPath.current && changed.some((target) => isInsideFolder(folder, target))));
     queueReload(affected);
   }, [queueReload]);
 
@@ -191,7 +171,7 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
     if (!isTauri()) return;
     let disposed = false;
     let stop: (() => void) | undefined;
-    void listen<FsChangedPayload>("fs-changed", ({ payload }) => {
+    void getCurrentWebviewWindow().listen<FsChangedPayload>("fs-changed", ({ payload }) => {
       handleDiskChange(payload?.paths ?? []);
     }).then((unlisten) => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
     return () => { disposed = true; stop?.(); };
@@ -346,7 +326,7 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
     if (entry.isDirectory && !entry.isSymlink) {
       return renderFolder(entry);
     }
-    const changedEntry = isChanged(entry.path);
+    const changedEntry = changed.has(entry.path);
     return (
       <FileTreeFile
         key={entry.path}
@@ -365,7 +345,9 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
     const { path: folderPath, name: folderName } = entry;
     const cached = cache.current.get(folderPath);
     let children: ReactNode;
-    if (cached?.entries) {
+    if (!expanded.has(folderPath)) {
+      children = null;
+    } else if (cached?.entries) {
       // A folder that is re-read keeps its entries on screen, so the tree
       // never flickers back to the loading placeholder.
       children = cached.entries.length === 0
@@ -384,7 +366,7 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
         <FileTreeFile value={`${folderPath}${LOADING_SUFFIX}`} name="Loading folder..." disabled />
       );
     }
-    const changedFolder = !isRoot && isChanged(folderPath);
+    const changedFolder = !isRoot && changed.has(folderPath);
     return (
       <FileTreeFolder key={folderPath} value={folderPath} name={folderName} content={renameField(entry)} title={changedFolder ? `${folderPath} — not committed yet` : folderPath} className={changedFolder ? "file-tree-row--changed" : undefined}
         onItemMenu={(position) => setMenu({ ...position, entry })}>

@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileName, normalizePath, isInsideFolder, stripVerbatimPrefix } from "../src/filePaths.ts";
+import { changedTreePaths, fileName, normalizePath, isInsideFolder, stripVerbatimPrefix } from "../src/filePaths.ts";
+
+test("Git markers include exact paths and ancestors but not similarly named siblings", () => {
+  const changed = changedTreePaths(["/r/src/a", "/r/src/b", "\\\\?\\C:\\r\\lib\\c"]);
+  for (const path of ["/r", "/r/src", "/r/src/b", "\\\\?\\C:\\r\\lib", "\\\\?\\C:\\r\\lib\\c"]) {
+    assert.ok(changed.has(path));
+  }
+  assert.ok(!changed.has("/r/s"));
+  assert.ok(!changed.has("/r/src/ab"));
+});
 
 test("fileName uses native separators and preserves the filename", () => {
   assert.equal(fileName("/workspace/My File.txt"), "My File.txt");

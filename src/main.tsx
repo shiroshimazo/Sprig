@@ -9,11 +9,9 @@ import "@fontsource/cascadia-code/400.css";
 import "@fontsource/cascadia-code/400-italic.css";
 import "@fontsource/cascadia-code/600.css";
 import "@fontsource/cascadia-code/600-italic.css";
-import App from "./App";
-import { Toaster } from "./components/ui/toast-stack";
-import BrowserToolbar from "./BrowserToolbar";
-import ContextMenu from "./ContextMenu";
-import DetachedTerminal from "./DetachedTerminal";
+// All three windows use the same base styles and window controls.
+import "@xterm/xterm/css/xterm.css";
+import "./App.css";
 import { installInputCarets } from "./smoothCaret";
 import "./smoothCaret.css";
 
@@ -31,18 +29,24 @@ const terminalFont = browser ? Promise.resolve() : Promise.allSettled([
   document.fonts.load('600 13px "Cascadia Mono"', "W\u2580\u2584\u2588\u258c\u2590"),
 ]);
 
-void terminalFont.then(() => {
+async function windowContent() {
+  if (browser) {
+    const { default: BrowserToolbar } = await import("./BrowserToolbar");
+    return <BrowserToolbar />;
+  }
+  const menu = import("./ContextMenu");
+  if (detached) {
+    const [{ default: DetachedTerminal }, { default: ContextMenu }] = await Promise.all([import("./DetachedTerminal"), menu]);
+    return <><DetachedTerminal /><ContextMenu /></>;
+  }
+  const [{ default: App }, { Toaster }, { default: ContextMenu }] = await Promise.all([
+    import("./App"), import("./components/ui/toast-stack"), menu,
+  ]);
+  return <><App /><Toaster /><ContextMenu /></>;
+}
+
+void Promise.all([windowContent(), terminalFont]).then(([content]) => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <React.StrictMode>
-      {browser ? <BrowserToolbar /> : <>
-        {detached ? <DetachedTerminal /> : (
-          <>
-            <App />
-            <Toaster />
-          </>
-        )}
-        <ContextMenu />
-      </>}
-    </React.StrictMode>,
+    <React.StrictMode>{content}</React.StrictMode>,
   );
 });

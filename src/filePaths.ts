@@ -20,6 +20,22 @@ export function fileName(path: string): string {
   return path.split(isWindows() ? /[\\/]/ : "/").pop() ?? path;
 }
 
+// Git and the directory listing both supply canonical paths. Keep their
+// original spelling and index each ancestor once per status result.
+export function changedTreePaths(paths: readonly string[]): Set<string> {
+  const changed = new Set<string>();
+  for (const path of paths) {
+    changed.add(path);
+    for (let i = path.length - 1; i > 0; i--) {
+      if (path[i] !== "/" && path[i] !== "\\") continue;
+      const parent = path.slice(0, i);
+      if (changed.has(parent)) break;
+      changed.add(parent);
+    }
+  }
+  return changed;
+}
+
 /**
  * Brings a path into one comparable shape: the "\\?\" prefix Windows APIs
  * add is stripped, "/" becomes "\", trailing separators are dropped (a drive

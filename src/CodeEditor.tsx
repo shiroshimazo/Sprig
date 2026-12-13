@@ -1,15 +1,11 @@
 import { useEffect, useRef } from "react";
 import { EditorView } from "codemirror";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, ViewPlugin } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { search, searchKeymap } from "@codemirror/search";
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { javascript } from "@codemirror/lang-javascript";
-import { java } from "@codemirror/lang-java";
-import { sql } from "@codemirror/lang-sql";
-import { css } from "@codemirror/lang-css";
 import { preserveLineEndings } from "./lineEndings";
 import { smoothScroll } from "./smoothScroll";
 import { createSmoothCaret } from "./smoothCaret";
@@ -54,19 +50,65 @@ const highlighting = HighlightStyle.define([
   { tag: tags.deleted, color: editorColors.magenta },
 ]);
 
-function languageFor(path: string) {
+const language = new Compartment();
+const unloaded: Extension = [];
+
+async function languageFor(path: string) {
   const extension = path.split(".").pop()?.toLowerCase();
   switch (extension) {
-    case "js": case "mjs": case "cjs": return javascript();
-    case "jsx": return javascript({ jsx: true });
-    case "ts": case "mts": case "cts": return javascript({ typescript: true });
-    case "tsx": return javascript({ typescript: true, jsx: true });
-    case "java": return java();
-    case "sql": return sql();
-    case "css": return css();
-    default: return [];
+    case "js": case "mjs": case "cjs": case "jsx":
+    case "ts": case "mts": case "cts": case "tsx": {
+      const { javascript } = await import("@codemirror/lang-javascript");
+      return javascript({
+        jsx: extension.endsWith("x"),
+        typescript: ["ts", "mts", "cts", "tsx"].includes(extension),
+      });
+    }
+    case "java": return (await import("@codemirror/lang-java")).java();
+    case "sql": return (await import("@codemirror/lang-sql")).sql();
+    case "css": return (await import("@codemirror/lang-css")).css();
+    default: return null;
   }
 }
+
+// Share configuration and generated CSS. Each EditorState owns its own history and selection.
+const editorExtensions = [
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightActiveLine(),
+  smoothCaret,
+  language.of(unloaded),
+  syntaxHighlighting(highlighting),
+  indentUnit.of("  "),
+  EditorState.tabSize.of(2),
+  indentOnInput(),
+  bracketMatching(),
+  history(),
+  search({ top: true }),
+  keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+  EditorView.theme({
+    "&": { height: "100%", fontSize: "13px", color: editorColors.foreground, backgroundColor: "var(--background)" },
+    ".cm-scroller": { overflow: "auto", fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, monospace', fontVariantLigatures: "contextual", lineHeight: "2" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: editorColors.cursor },
+    ".cm-activeLine": { backgroundColor: "#383e4a" },
+    ".cm-activeLineGutter": { backgroundColor: "#383e4a", color: editorColors.foreground },
+    ".cm-content": { padding: "16px 0", caretColor: editorColors.cursor },
+    ".cm-line": { padding: "0 16px" },
+    ".cm-gutters": { backgroundColor: "var(--background)", color: "#495162", borderRight: "none" },
+    ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px", minWidth: "3ch" },
+    ".cm-matchingBracket": { backgroundColor: "#3e4451", outline: "1px solid #4b5263" },
+    ".cm-panels": { backgroundColor: "#21252b", color: editorColors.foreground, borderBottom: "1px solid #181a1f" },
+    ".cm-textfield, .cm-button": { font: "inherit", color: editorColors.foreground, background: "#1d1f23", border: "1px solid #181a1f" },
+    ".cm-button": { background: "#2c313a" },
+    ".cm-searchMatch": { backgroundColor: "#314365" },
+    ".cm-searchMatch-selected": { backgroundColor: "#42557b", outline: "1px solid #42557b" },
+    ".cm-selectionMatch": { backgroundColor: "#abb2bf14" },
+    ".cm-tooltip": { backgroundColor: "#21252b", border: "1px solid #181a1f", color: editorColors.foreground },
+    "&.cm-focused": { outline: "none" },
+    ".cm-content:focus-visible": { outline: "none" },
+    ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: editorColors.selection },
+  }, { dark: true }),
+];
 
 export default function CodeEditor({ content, path, onChange, onPositionChange, invalidated }: { content: string; path: string | null; onChange: (content: string) => void; onPositionChange: (position: { line: number; column: number }) => void; invalidated: { paths: string[] } | null }) {
   const container = useRef<HTMLDivElement>(null);
@@ -80,23 +122,14 @@ export default function CodeEditor({ content, path, onChange, onPositionChange, 
     lastInvalidation.current = invalidated;
     if (!container.current || !path) return;
     const cached = sessions.current.get(path);
-    const lineEndings = preserveLineEndings(content);
-    const view = new EditorView({
-      parent: container.current,
-      state: cached?.state ?? EditorState.create({
+    sessions.current.delete(path);
+    let state = cached?.state;
+    if (!state) {
+      const lineEndings = preserveLineEndings(content);
+      state = EditorState.create({
         doc: content,
         extensions: [
-          lineNumbers(),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
-          smoothCaret,
-          languageFor(path),
-          syntaxHighlighting(highlighting),
-          indentUnit.of("  "),
-          EditorState.tabSize.of(2),
-          indentOnInput(),
-          bracketMatching(),
-          history(),
+          editorExtensions,
           lineEndings.extensions,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) onChange(update.state.field(lineEndings.rawText));
@@ -106,37 +139,20 @@ export default function CodeEditor({ content, path, onChange, onPositionChange, 
               onPositionChange({ line: line.number, column: head - line.from + 1 });
             }
           }),
-          search({ top: true }),
-          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           EditorView.contentAttributes.of({
             "aria-label": `File contents: ${path}`,
             tabindex: "0",
           }),
-          EditorView.theme({
-            "&": { height: "100%", fontSize: "13px", color: editorColors.foreground, backgroundColor: "var(--background)" },
-            ".cm-scroller": { overflow: "auto", fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, monospace', fontVariantLigatures: "contextual", lineHeight: "2" },
-            ".cm-cursor, .cm-dropCursor": { borderLeftColor: editorColors.cursor },
-            ".cm-activeLine": { backgroundColor: "#383e4a" },
-            ".cm-activeLineGutter": { backgroundColor: "#383e4a", color: editorColors.foreground },
-            ".cm-content": { padding: "16px 0", caretColor: editorColors.cursor },
-            ".cm-line": { padding: "0 16px" },
-            ".cm-gutters": { backgroundColor: "var(--background)", color: "#495162", borderRight: "none" },
-            ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px", minWidth: "3ch" },
-            ".cm-matchingBracket": { backgroundColor: "#3e4451", outline: "1px solid #4b5263" },
-            ".cm-panels": { backgroundColor: "#21252b", color: editorColors.foreground, borderBottom: "1px solid #181a1f" },
-            ".cm-textfield, .cm-button": { font: "inherit", color: editorColors.foreground, background: "#1d1f23", border: "1px solid #181a1f" },
-            ".cm-button": { background: "#2c313a" },
-            ".cm-searchMatch": { backgroundColor: "#314365" },
-            ".cm-searchMatch-selected": { backgroundColor: "#42557b", outline: "1px solid #42557b" },
-            ".cm-selectionMatch": { backgroundColor: "#abb2bf14" },
-            ".cm-tooltip": { backgroundColor: "#21252b", border: "1px solid #181a1f", color: editorColors.foreground },
-            "&.cm-focused": { outline: "none" },
-            ".cm-content:focus-visible": { outline: "none" },
-            ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: editorColors.selection },
-          }, { dark: true }),
         ],
-      }),
-    });
+      });
+    }
+    const view = new EditorView({ parent: container.current, state });
+    let disposed = false;
+    if (language.get(state) === unloaded) {
+      void languageFor(path).then((support) => {
+        if (support && !disposed) view.dispatch({ effects: language.reconfigure(support) });
+      }).catch((error) => console.error("Cannot load editor language", error));
+    }
     const stopSmoothScroll = smoothScroll(view.scrollDOM, view.defaultLineHeight);
     const head = view.state.selection.main.head;
     const line = view.state.doc.lineAt(head);
@@ -151,6 +167,7 @@ export default function CodeEditor({ content, path, onChange, onPositionChange, 
       });
     }
     return () => {
+      disposed = true;
       stopSmoothScroll();
       sessions.current.set(path, {
         state: view.state,

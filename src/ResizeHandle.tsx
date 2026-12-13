@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 type ResizeHandleProps = {
   panel: string;
@@ -14,6 +14,20 @@ export default function ResizeHandle({ panel, label, orientation, value, onResiz
   const min = 15;
   const max = vertical ? 45 : 60;
   const resize = (next: number) => onResize(Math.min(max, Math.max(min, next)));
+  const frame = useRef(0);
+  const pending = useRef(value);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const flush = () => {
+    frame.current = 0;
+    resize(pending.current);
+  };
+  const endDrag = () => {
+    drag.current = null;
+    if (frame.current) {
+      cancelAnimationFrame(frame.current);
+      flush();
+    }
+  };
 
   return (
     <div
@@ -44,15 +58,16 @@ export default function ResizeHandle({ panel, label, orientation, value, onResiz
         const current = drag.current;
         if (!current || current.pointer !== event.pointerId || current.size === 0) return;
         const delta = (vertical ? event.clientX : event.clientY) - current.start;
-        resize(current.value + (delta / current.size) * 100 * (vertical ? 1 : -1));
+        pending.current = current.value + (delta / current.size) * 100 * (vertical ? 1 : -1);
+        if (!frame.current) frame.current = requestAnimationFrame(flush);
       }}
       onPointerUp={(event) => {
         if (drag.current?.pointer !== event.pointerId) return;
-        drag.current = null;
+        endDrag();
         event.currentTarget.releasePointerCapture(event.pointerId);
       }}
-      onPointerCancel={() => { drag.current = null; }}
-      onLostPointerCapture={() => { drag.current = null; }}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onKeyDown={(event) => {
         const increase = vertical ? "ArrowRight" : "ArrowUp";
         const decrease = vertical ? "ArrowLeft" : "ArrowDown";

@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MultiplicationSignIcon } from "@hugeicons/core-free-icons";
 import FileTypeIcon from "./FileTypeIcon";
-import { quickOpenMatches, type WorkspaceFile } from "./quickOpenFiles";
+import { quickOpenResults, type WorkspaceFile } from "./quickOpenFiles";
 import "./QuickOpen.css";
 
 const VISIBLE_RESULTS = 100;
@@ -21,8 +21,7 @@ export default function QuickOpen({ folder, onSelect, onDismiss }: {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
-  const matches = useMemo(() => files ? quickOpenMatches(files, query) : [], [files, query]);
-  const results = matches.slice(0, VISIBLE_RESULTS);
+  const { results, total } = useMemo(() => quickOpenResults(files ?? [], query, VISIBLE_RESULTS), [files, query]);
 
   useEffect(() => {
     const modal = dialog.current;
@@ -43,7 +42,7 @@ export default function QuickOpen({ folder, onSelect, onDismiss }: {
 
   useEffect(() => {
     activeOption.current?.scrollIntoView({ block: "nearest" });
-  }, [matches, selected]);
+  }, [results, selected]);
 
   function dismiss() {
     dialog.current?.close();
@@ -113,7 +112,7 @@ export default function QuickOpen({ folder, onSelect, onDismiss }: {
           </li>
         ))}
       </ul>
-      {matches.length > results.length && <p role="status">Showing {results.length} of {matches.length} matches. Keep typing to narrow results.</p>}
+      {total > results.length && <p role="status">Showing {results.length} of {total} matches. Keep typing to narrow results.</p>}
     </dialog>
   );
 }
