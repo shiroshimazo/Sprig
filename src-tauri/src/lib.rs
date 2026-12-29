@@ -3,6 +3,7 @@ mod browser;
 mod context_menu;
 mod files;
 mod git;
+mod prompt;
 mod terminal;
 mod watcher;
 mod window;
@@ -69,6 +70,9 @@ pub fn run() {
             context_menu::register_context_menu,
             #[cfg(windows)]
             context_menu::complete_context_menu,
+            prompt::codex_models,
+            prompt::dictate,
+            git::git_branches,
             git::git_snapshot,
             git::git_action,
             git::git_status,

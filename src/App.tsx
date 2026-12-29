@@ -23,12 +23,13 @@ import { isWindows } from "./lib/platform";
 import TerminalTabIcon from "./TerminalTabIcon";
 import type { TerminalIconId } from "./terminalIcons";
 import { fileName, isInsideFolder, normalizePath } from "./filePaths";
+import PromptInput, { type Prompt } from "./PromptInput";
 import QuickOpen from "./QuickOpen";
 import { toast } from "./components/ui/toast-stack";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-type TerminalTab = { id: string; name: string; cwd: string | null; icon?: TerminalIconId; detached?: boolean; sessionId?: string; detachOnReady?: boolean };
+type TerminalTab = { prompt?: Prompt; onStart?: (started: boolean) => void; id: string; name: string; cwd: string | null; icon?: TerminalIconId; detached?: boolean; sessionId?: string; detachOnReady?: boolean };
 
 type Position = { line: number; column: number };
 
@@ -41,7 +42,7 @@ function CursorPosition({ ref }: { ref: Ref<(position: Position) => void> }) {
 function App() {
   const windows = isWindows();
   const [sidebarVisible, setSidebarVisible] = useState(true);
-  const [terminalVisible, setTerminalVisible] = useState(true);
+  const [terminalVisible, setTerminalVisible] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(22);
   const [terminalHeight, setTerminalHeight] = useState(28);
   const [filePath, setFilePath] = useState<string | null>(null);
@@ -141,8 +142,19 @@ function App() {
     setTerminals((current) => [...current, tab]);
     setActiveTerminalId(tab.id);
   }, [folderPath]);
+  const branchChanged = useCallback(() => {
+    bumpGitStatus();
+    setTreeRefresh(revision => revision + 1);
+  }, [bumpGitStatus]);
+  const sendPrompt = (prompt: Prompt) => new Promise<boolean>(onStart => {
+    const tab: TerminalTab = { id: crypto.randomUUID(), name: "Codex", icon: "codex", cwd: folderPath, prompt, onStart };
+    setTerminals(current => [...current, tab]);
+    setActiveTerminalId(tab.id);
+    setTerminalVisible(true);
+  });
   const closeTerminal = useCallback((id: string) => {
     const index = terminals.findIndex((tab) => tab.id === id);
+    terminals[index]?.onStart?.(false);
     const next = terminals.filter((tab) => tab.id !== id);
     setTerminals(next);
     if (activeTerminalId === id) {
@@ -235,7 +247,7 @@ function App() {
         const folder = state?.folder;
         if (cancelled || !folder) return;
         setFolderPath(folder);
-        setTerminals((current) => current.map((tab) => tab.detached ? tab : { ...tab, cwd: folder }));
+        setTerminals((current) => current.map((tab) => tab.detached || tab.prompt ? tab : { ...tab, cwd: folder }));
         setSidebarVisible(true);
       })
       .catch((error) => {
@@ -587,7 +599,7 @@ function App() {
         if (directory) {
           if (!await confirmLeaving([...documents.current.keys()])) return;
           setFolderPath(selected);
-          setTerminals((current) => current.map((tab) => tab.detached ? tab : { ...tab, cwd: selected }));
+          setTerminals((current) => current.map((tab) => tab.detached || tab.prompt ? tab : { ...tab, cwd: selected }));
           setSidebarVisible(true);
         } else {
           void openFile(selected);
@@ -828,33 +840,18 @@ function App() {
                 <button aria-label="Dismiss save error" onClick={() => setSaveError(null)}>Dismiss</button>
               </div>
             )}
-            {filePath ? (
+            {filePath && (
               <>
                 <Suspense fallback={null}>
                   <CodeEditor content={fileContent} path={previewType ? null : filePath} onChange={updateContent} onPositionChange={setCursorPosition} invalidated={invalidated} />
                 </Suspense>
                 {previewType && <ImagePreview key={filePath} path={filePath} mediaType={previewType} source={previewType === "image/svg+xml" ? documents.current.get(filePath)?.current : undefined} />}
               </>
-            ) : (
-              <div className="editor-empty">
-                <h2>No file open</h2>
-                <p>{folderPath ? "Choose a file from the sidebar, or open another file." : "Open a file to edit, or a folder to browse your code."}</p>
-                <div className="file-actions empty-actions" aria-label="Open a workspace">
-                  <button disabled={dialogPending || !folderPath} title={folderPath ? "New file" : "Open a folder first"} onClick={() => startCreation("file")}>
-                    <HugeiconsIcon icon={PlusSignIcon} size={18} aria-hidden="true" focusable="false" />
-                    New File
-                  </button>
-                  <button disabled={dialogPending} onClick={() => void selectPath(false)}>
-                    <HugeiconsIcon icon={File01Icon} size={13} aria-hidden="true" focusable="false" />
-                    Open File
-                  </button>
-                  <button disabled={dialogPending} onClick={() => void selectPath(true)}>
-                    <HugeiconsIcon icon={FolderOpenIcon} size={13} aria-hidden="true" focusable="false" />
-                    Open Folder
-                  </button>
-                </div>
-              </div>
             )}
+            <div className="editor-empty" hidden={!!filePath}>
+              {workspaceReady && <PromptInput folder={folderPath} chooseFolder={() => void selectPath(true)}
+                onSwitch={branchChanged} onSend={sendPrompt} />}
+            </div>
           </section>
 
           {terminalVisible && <ResizeHandle panel="terminal-panel" label="Resize terminal" orientation="horizontal" value={terminalHeight} onResize={setTerminalHeight} />}
@@ -930,7 +927,7 @@ function App() {
                   hidden={tab.detached || tab.id !== selectedTerminalId}
                   className="terminal-pane"
                 >
-                  <TerminalPanel cwd={tab.cwd} name={tab.name} onIconChange={(icon) => {
+                  <TerminalPanel prompt={tab.prompt} onStart={tab.onStart} cwd={tab.cwd} name={tab.name} onIconChange={(icon) => {
                     setTerminals((current) => {
                       const index = current.findIndex((item) => item.id === tab.id);
                       if (index < 0 || current[index].icon === icon) return current;

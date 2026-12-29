@@ -718,39 +718,88 @@ p {
   color: var(--text-muted);
 }
 
-.editor-empty {
+.editor-empty:not([hidden]) {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  padding: 24px;
+  container-type: inline-size;
+}
+
+.prompt {
+  width: min(100%, 736px);
+  min-width: 0;
+  margin: auto;
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  color: var(--text-muted);
+}
+
+.prompt-box {
+  padding: 15px 8px 8px;
+  border: 1px solid #282828;
+  border-radius: 17px;
+  background: #0e0e0e;
+  box-shadow: inset 0 1px #ffffff04;
+}
+
+.prompt-box:focus-within { border-color: #363636; }
+
+.prompt textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 48px;
+  max-height: 24vh;
+  margin-bottom: 7px;
+  padding: 1px 8px;
+  color: var(--text);
+  background: transparent;
+  resize: none;
+  border: none;
+  outline: none;
+}
+
+.prompt textarea::placeholder { color: var(--text-muted); }
+.prompt-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.prompt :is(label, button) {
+  display: inline-flex;
+  position: relative;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 24px;
-  text-align: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
-.editor-empty p + p {
-  color: var(--text-muted);
-  font-size: 13px;
+.prompt :is(span, .prompt-files button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt :is(svg, img) { flex-shrink: 0; }
+.prompt :is(label, button:enabled):hover { color: white; background: #242424; }
+.prompt :is(label:focus-within, button:focus-visible) { outline: 1px solid var(--text-muted); }
+.prompt select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.prompt option { background: #191919; color: var(--text); }
+.prompt .prompt-attach { margin-right: auto; padding: 0 6px; }
+.prompt .prompt-model { color: #c1c1c1; font-weight: 600; max-width: 55%; }
+.prompt .prompt-send { width: 32px; border-radius: 50%; color: #111; background: #eee; }
+.prompt .prompt-send:enabled:hover { background: white; color: #111; }
+.prompt .prompt-send:disabled { background: #282828; color: #aaa; cursor: default; }
+.prompt-meta { padding: 4px 7px 0; font-size: 13px; }
+.prompt-meta button { margin-right: auto; max-width: 45%; }
+.prompt-meta label { max-width: 50%; }
+.prompt-files { margin: 0 6px 10px; max-height: 88px; overflow: auto; }
+.prompt-files button { display: block; background: #202020; min-height: 26px; font-size: 12px; }
+.prompt p { margin: 4px 14px; overflow-wrap: anywhere; }
+.prompt [role="alert"] { color: #fda4af; }
+@container (max-width: 420px) {
+  .prompt-meta button { max-width: 100%; }
+  .prompt-row { gap: 2px; }
+  .prompt .prompt-model { max-width: calc(100% - 104px); }
 }
-
-.editor-empty h2 {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.editor-empty > p {
-  max-width: 44ch;
-  color: var(--text-muted);
-}
-
-.empty-actions {
-  justify-content: center;
-  margin-top: 12px;
-}
-
-.empty-actions > button { border: 0; background: var(--control); }
-.empty-actions > button:not(:disabled):hover { background: var(--border); }
 
 .terminal {
   background: var(--background);

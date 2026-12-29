@@ -149,6 +149,7 @@ pub async fn terminal_start(
     rows: u16,
     output: Channel<TerminalEvent>,
     cwd: Option<std::path::PathBuf>,
+    prompt: Option<crate::prompt::Prompt>,
 ) -> Result<(), String> {
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
@@ -165,11 +166,29 @@ pub async fn terminal_start(
             .map_err(|e| e.to_string())?;
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        #[cfg(windows)]
-        let shell = "powershell.exe".to_string();
-        #[cfg(not(windows))]
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-        let mut command = CommandBuilder::new(shell);
+        let mut command = if let Some(prompt) = prompt {
+            if cwd.is_none() { return Err("Choose a workspace first.".into()); }
+            prompt.command()?
+        } else {
+            #[cfg(windows)]
+            let shell = "powershell.exe".to_string();
+            #[cfg(not(windows))]
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+            let mut command = CommandBuilder::new(shell);
+            // Restricted execution policy blocks PSReadLine modules installed for the user.
+            #[cfg(windows)]
+            command.args([
+                "-NoLogo",
+                "-NoExit",
+                "-ExecutionPolicy",
+                "RemoteSigned",
+                "-Command",
+                include_str!("terminal-startup.ps1"),
+            ]);
+            #[cfg(not(windows))]
+            command.env("PS1", "\\W \\$ ");
+            command
+        };
         if let Some(path) = cwd {
             let scope = app.fs_scope();
             if !scope.is_allowed(&path) {
@@ -183,18 +202,6 @@ pub async fn terminal_start(
             }
             command.cwd(un_verbatim(&resolved));
         }
-        // Restricted execution policy blocks PSReadLine modules installed for the user.
-        #[cfg(windows)]
-        command.args([
-            "-NoLogo",
-            "-NoExit",
-            "-ExecutionPolicy",
-            "RemoteSigned",
-            "-Command",
-            include_str!("terminal-startup.ps1"),
-        ]);
-        #[cfg(not(windows))]
-        command.env("PS1", "\\W \\$ ");
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "sprig");

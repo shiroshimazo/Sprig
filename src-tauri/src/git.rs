@@ -170,6 +170,21 @@ pub async fn git_action(app: tauri::AppHandle, path: PathBuf, action: Action, fi
     }).await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub async fn git_branches(app: tauri::AppHandle, path: PathBuf, switch_to: Option<String>) -> Result<(String, Vec<String>), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = repository(&app, &path)?;
+        let names = git(&root, &["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"])?;
+        let branches: Vec<String> = names.lines().map(str::to_owned).collect();
+        if let Some(name) = switch_to {
+            if !branches.contains(&name) { return Err("Select a local branch.".into()); }
+            git(&root, &["switch", "--no-guess", "--", &name])?;
+        }
+        let current = git(&root, &["branch", "--show-current"])?;
+        Ok((current.trim().into(), branches))
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,6 +2,9 @@ fn main() {
     println!("cargo:rerun-if-changed=icons");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "codex_models",
+            "dictate",
+            "git_branches",
             "git_snapshot",
             "git_action",
             "git_status",

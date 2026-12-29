@@ -8,11 +8,12 @@ import { createTerminalSnapshot } from "./terminalSnapshot";
 import { DETACHED_LABEL, TerminalRelay } from "./terminalRelay";
 import type { TerminalEvent, OwnerEnvelope, OwnerMessage, ViewMessage } from "./terminalRelay";
 import type { TerminalIconId } from "./terminalIcons";
+import type { Prompt } from "./PromptInput";
 
 export type TerminalPanelHandle = { popOut: () => void };
 
-export default function TerminalPanel({ cwd, name, onDetachedChange, onCloseRequested, onSessionReady, onIconChange, ref }: {
-  cwd: string | null; name: string; onDetachedChange: (detached: boolean) => void; onCloseRequested?: () => void; onSessionReady: (id: string | undefined) => void; onIconChange: (icon: TerminalIconId) => void; ref?: Ref<TerminalPanelHandle>;
+export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedChange, onCloseRequested, onSessionReady, onIconChange, ref }: {
+  prompt?: Prompt; onStart?: (started: boolean) => void; cwd: string | null; name: string; onDetachedChange: (detached: boolean) => void; onCloseRequested?: () => void; onSessionReady: (id: string | undefined) => void; onIconChange: (icon: TerminalIconId) => void; ref?: Ref<TerminalPanelHandle>;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const popOut = useRef(() => {});
@@ -149,13 +150,21 @@ export default function TerminalPanel({ cwd, name, onDetachedChange, onCloseRequ
     view.fit();
     if (output) {
       output.onmessage = (event) => { if (!disposed) relay.receive(event); };
-      void invoke("terminal_start", { id, cols: terminal.cols, rows: terminal.rows, output, cwd }).then(async () => {
-        if (disposed) { await invoke("terminal_stop", { id }); return; }
-        if (exited) return;
-        connected = true; terminal.options.disableStdin = false;
-        sessionReady.current(id);
-        await syncSize(terminal.cols, terminal.rows);
-      }).catch(view.report);
+      // Strict Mode disposes its first mount before the microtask. Never submit twice.
+      queueMicrotask(() => {
+        if (disposed) return;
+        void invoke("terminal_start", { id, cols: terminal.cols, rows: terminal.rows, output, cwd, prompt }).then(async () => {
+          if (disposed) { await invoke("terminal_stop", { id }); return; }
+          onStart?.(!exited);
+          if (exited) return;
+          connected = true; terminal.options.disableStdin = false;
+          sessionReady.current(id);
+          if (prompt) terminal.focus();
+          await syncSize(terminal.cols, terminal.rows);
+        }).catch(error => {
+          if (!disposed) { onStart?.(false); view.report(error); }
+        });
+      });
     } else terminal.writeln("Open the desktop app to start a local shell.");
     return () => {
       disposed = true; connected = false; clearTimeout(timeout);
@@ -167,6 +176,6 @@ export default function TerminalPanel({ cwd, name, onDetachedChange, onCloseRequ
       }
       view.dispose();
     };
-  }, [cwd, name]);
+  }, [cwd, name, prompt, onStart]);
   return <div ref={container} className="terminal-content" aria-label="Terminal output" />;
 }
