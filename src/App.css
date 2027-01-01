@@ -1157,14 +1157,12 @@ body.terminal-dragging * {
   margin: 0;
   min-width: 0;
   padding: 0;
-  border: 1px solid #373739;
+  border: 1px solid #272727;
   border-radius: 22px;
   background: #0E0E0E;
   box-shadow: 0 4px 16px #0002;
-  transition: border-color 160ms;
 }
 
-.composer fieldset:focus-within { border-color: #555559; }
 .composer textarea {
   display: block;
   width: 100%;
