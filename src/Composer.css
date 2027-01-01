@@ -17,6 +17,14 @@
   color: var(--text);
 }
 
+.composer-heading {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+}
+
 .composer-label {
   display: block;
   margin-bottom: 8px;

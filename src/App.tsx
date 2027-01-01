@@ -43,7 +43,7 @@ function CursorPosition({ ref }: { ref: Ref<(position: Position) => void> }) {
 function App() {
   const windows = isWindows();
   const [sidebarVisible, setSidebarVisible] = useState(true);
-  const [terminalVisible, setTerminalVisible] = useState(true);
+  const [terminalVisible, setTerminalVisible] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(22);
   const [terminalHeight, setTerminalHeight] = useState(28);
   const [filePath, setFilePath] = useState<string | null>(null);
