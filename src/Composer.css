@@ -148,6 +148,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   opacity: 0;
   cursor: pointer;
   font: inherit;
@@ -175,20 +176,6 @@
 .composer button.composer-send {
   flex: none;
   background: var(--text);
-  color: var(--background);
-}
-
-.composer fieldset:not(:disabled) :is(button:enabled:hover, .composer-mode:hover) {
-  background: var(--border);
-  color: var(--text);
-}
-
-.composer fieldset:not(:disabled) .composer-files button:enabled:hover {
-  border-color: var(--text-muted);
-}
-
-.composer fieldset:not(:disabled) button.composer-send:enabled:hover {
-  background: #ffffff;
   color: var(--background);
 }
 
