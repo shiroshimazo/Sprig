@@ -26,7 +26,6 @@ const modes = [
   { value: "Bypass", label: "Bypass", detail: "Runs everything. Can read .env without asking." },
 ] as const;
 
-const HEADING_ID = "composer-heading";
 const FIELD_ID = "composer-message";
 const ERROR_ID = "composer-message-error";
 const FOLDER_ERROR = "Choose a folder first.";
@@ -133,8 +132,7 @@ export default function Composer({ folder, chooseFolder, onSend }: {
   }
 
   return <div className="composer" data-style="studio">
-    <h2 className="composer-heading" id={HEADING_ID}>Prompt Codex</h2>
-    <fieldset disabled={!!busy} aria-labelledby={HEADING_ID}>
+    <fieldset disabled={!!busy} aria-label="Message composer">
       {files.length > 0 && <div className="composer-files">
         {files.map(path => <button type="button" key={path} title={path} aria-label={`Remove ${path}`} onClick={() => setFiles(files.filter(file => file !== path))}>
           <span>{fileName(path)}</span><Icon icon={MultiplicationSignIcon} size={16} aria-hidden="true" />

@@ -329,7 +329,7 @@ p {
 .window-controls {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
   padding-right: 2px;
 }
 
@@ -338,27 +338,21 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 12px;
+  height: 12px;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 50%;
   cursor: pointer;
 }
 
-.traffic::before {
+.traffic::after {
   content: "";
   position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.35);
-  border-radius: 50%;
+  inset: -5px;
 }
 
 .traffic svg {
-  position: relative;
-  z-index: 1;
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
@@ -373,9 +367,9 @@ p {
   outline-offset: 2px;
 }
 
-.traffic--close::before { background: #ff5f57; }
-.traffic--minimize::before { background: #febc2e; }
-.traffic--zoom::before { background: #28c840; }
+.traffic--close { background: #ff5f57; }
+.traffic--minimize { background: #febc2e; }
+.traffic--zoom { background: #28c840; }
 
 @media (hover: none) {
   .traffic svg { opacity: 1; }
@@ -1325,7 +1319,6 @@ body.terminal-dragging * {
   .creation-actions button { min-width: 44px; min-height: 44px; }
   .sidebar-switch button { width: 44px; height: 44px; }
   .window-controls { padding-right: 0; }
-  .traffic { width: 44px; height: 44px; }
   .toolbar .file-actions > button,
   .toolbar .panel-actions > button,
   .file-actions button,

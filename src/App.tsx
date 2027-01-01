@@ -663,7 +663,7 @@ function App() {
               title="File menu"
               onClick={() => setFileMenuOpen((open) => !open)}
             >
-              <HugeiconsIcon icon={Menu01Icon} size={16} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={Menu01Icon} size={13} aria-hidden="true" focusable="false" />
             </button>
             {fileMenuOpen && (
               <div className="file-menu" id="file-menu" role="menu" aria-label="File actions">
