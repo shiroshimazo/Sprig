@@ -145,13 +145,13 @@ p {
 
 .ide {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
   min-height: 320px;
 }
 
 .ide:has(.dialog-error) {
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .dialog-error {
@@ -261,49 +261,11 @@ p {
   line-height: 1;
 }
 
-.toolbar .file-actions { gap: 6px; }
-
-.toolbar-leading,
-.toolbar-main {
-  display: contents;
-}
-
 .toolbar--windows {
   min-height: 44px;
 }
 
-.ide .toolbar--windows {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
-}
-
-.toolbar--windows .toolbar-leading,
-.toolbar--windows .toolbar-main {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.toolbar--windows .toolbar-leading {
-  flex-wrap: wrap;
-  align-content: center;
-  gap: 4px 8px;
-  padding: 6px 8px;
-}
-
-.toolbar--windows .toolbar-leading > .window-controls {
-  align-self: center;
-  margin-block-start: 0;
-}
-
-.toolbar--windows .toolbar-main {
-  padding-inline-end: 8px;
-}
-
-.toolbar .file-actions > button {
+.panel-actions .file-actions > button {
   min-width: 25px;
   min-height: 25px;
   padding: 2px;
@@ -374,17 +336,19 @@ p {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .panel-actions {
   display: flex;
-  justify-content: space-between;
-  padding: 2px 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 12px;
 }
 
 .file-actions button,
-.panel-actions button {
+.panel-actions > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -399,23 +363,18 @@ p {
   box-shadow: var(--shadow-xs);
 }
 
-.panel-actions button {
+.panel-actions > button {
   border: 0;
   padding: 0;
   color: var(--text);
   cursor: pointer;
 }
 
-.panel-actions button[aria-expanded="false"] {
+.panel-actions > button[aria-expanded="false"] {
   color: var(--text-muted);
 }
 
-.panel-actions button:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
-.panel-actions button:enabled:hover {
+.panel-actions > button:hover {
   color: #fff;
 }
 
@@ -459,7 +418,7 @@ p {
 
 .workspace {
   --workspace-header-height: 45px;
-  padding: 0 8px 8px;
+  padding: 8px;
   display: grid;
   min-height: 0;
 }
@@ -1275,9 +1234,9 @@ body.terminal-dragging * {
   .workspace-file-tree { zoom: 100%; }
   .file-tree-row { height: 44px; min-height: 44px; }
   .window-controls { padding-right: 0; }
-  .toolbar .file-actions > button,
+  .panel-actions .file-actions > button,
   .file-actions button,
-  .panel-actions button {
+  .panel-actions > button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -1297,8 +1256,6 @@ body.terminal-dragging * {
     min-height: var(--workspace-header-height);
     padding-block: 4px;
   }
-  .toolbar--windows .toolbar-leading { padding-block: 4px; }
-  .toolbar--windows .toolbar-leading > .window-controls { align-self: center; margin-block-start: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
