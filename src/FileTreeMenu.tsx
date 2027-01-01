@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ClipboardPasteIcon, Copy01Icon, CopyPlusIcon, Delete02Icon, Edit01Icon, FolderOpenIcon, LinkSquare01Icon, ScissorIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ClipboardPasteIcon, Copy01Icon, CopyPlusIcon, Delete02Icon, Edit01Icon, FolderOpenIcon, LinkSquare01Icon, ScissorIcon } from "@hugeicons/core-free-icons";
 import { ContextMenuPopup, type ContextMenuItem } from "./ContextMenu";
 import type { FileEntry } from "./FolderTree";
 import { fileName, isInsideFolder, stripVerbatimPrefix } from "./filePaths";
+import { getUserMessage } from "./UserMessage";
 import { toast } from "./components/ui/toast-stack";
 
 export type FileTreeMenuTarget = { entry: FileEntry; x: number; y: number; opener: HTMLButtonElement };
@@ -22,6 +23,20 @@ const actionSuccess: Partial<Record<Action["type"], string>> = {
   trash: "Moved to Trash",
 };
 
+const actionBusyText: Record<Action["type"], string> = {
+  copy: "Copying…",
+  move: "Moving…",
+  rename: "Renaming…",
+  duplicate: "Duplicating…",
+  trash: "Moving…",
+  open: "Opening…",
+  reveal: "Showing in folder…",
+};
+
+function showActionError() {
+  toast.error("Action failed", "Try again.");
+}
+
 export default function FileTreeMenu({ root, target, dismiss, changeEntry, onChanged, onRename }: {
   root: string;
   target: FileTreeMenuTarget | null;
@@ -33,7 +48,8 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
   const [clipboard, setClipboard] = useState<{ path: string; cut: boolean } | null>(null);
   const [deleteEntry, setDeleteEntry] = useState<FileEntry | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyText, setBusyText] = useState("");
+  const busy = busyText !== "";
   const running = useRef(false);
   const mounted = useRef(false);
   const callbacks = useRef({ changeEntry, onChanged });
@@ -57,23 +73,23 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
     return () => element?.close();
   }, [deleteEntry]);
 
-  async function run(operation: () => Promise<boolean>, onError = (message: string) => toast.error("File action failed", message)) {
+  async function run(operation: () => Promise<boolean>, onError: (message: string) => void, busyMessage: string) {
     if (running.current) return false;
     running.current = true;
-    setBusy(true);
+    setBusyText(busyMessage);
     setError("");
     try {
       return await operation();
     } catch (cause) {
-      onError(cause instanceof Error ? cause.message : String(cause));
+      onError(getUserMessage(cause, "Action failed. Try again."));
       return false;
     } finally {
       running.current = false;
-      setBusy(false);
+      setBusyText("");
     }
   }
 
-  function perform(path: string, action: Action, onError?: (message: string) => void) {
+  function perform(path: string, action: Action, onError: (message: string) => void = showActionError) {
     return run(async () => {
       const mutatesSource = action.type === "rename" || action.type === "trash" || action.type === "move";
       const invokeAction = () => invoke<boolean>("file_tree_action", { root, path, action });
@@ -88,7 +104,7 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
         setClipboard((current) => current && (action.type === "move" || isInsideFolder(path, current.path)) ? null : current);
       }
       return true;
-    }, onError);
+    }, onError, actionBusyText[action.type]);
   }
 
   const items: ContextMenuItem[] = [];
@@ -97,7 +113,7 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
     const path = entry.path;
     const canChange = path !== root && !entry.isSymlink;
     const item = (label: string, icon: typeof Copy01Icon, action: () => void, options: Partial<ContextMenuItem> = {}) => {
-      items.push({ label, icon: <HugeiconsIcon icon={icon} size={14} aria-hidden="true" />, action, enabled: !busy, ...options });
+      items.push({ label, icon: <HugeiconsIcon icon={icon} size={16} aria-hidden="true" />, action, enabled: !busy, ...options });
     };
     if (canChange) {
       item("Copy", Copy01Icon, () => setClipboard({ path, cut: false }));
@@ -114,14 +130,14 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
         onRename(entry, (name, reportError) => perform(path, { type: "rename", name }, reportError));
       }, { separator: true });
     }
-    item("Copy Path", Copy01Icon, () => void run(async () => {
+    item("Copy path", Copy01Icon, () => void run(async () => {
       await navigator.clipboard.writeText(stripVerbatimPrefix(path));
       toast.success("Path copied");
       return true;
-    }));
+    }, showActionError, "Copying…"));
     if (!entry.isSymlink) {
-      item("Open with External App", LinkSquare01Icon, () => void perform(path, { type: "open" }), { separator: true });
-      item("Show in File Manager", FolderOpenIcon, () => void perform(path, { type: "reveal" }));
+      item("Open externally", LinkSquare01Icon, () => void perform(path, { type: "open" }), { separator: true });
+      item("Show in folder", FolderOpenIcon, () => void perform(path, { type: "reveal" }));
     }
     if (canChange) item("Delete…", Delete02Icon, () => {
       setError("");
@@ -135,7 +151,7 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
       close={(_, restoreFocus = true) => dismiss(restoreFocus)}
       label={`Actions for ${target.entry.name}`}
     />}
-    {busy && !deleteEntry && <p className="file-tree-action-status" role="status">Working…</p>}
+    {busy && !deleteEntry && <p className="file-tree-action-status" role="status">{busyText}</p>}
     {deleteEntry && <dialog ref={dialog} className="app-dialog confirmation-dialog" aria-labelledby="tree-action-title" onCancel={(event) => {
       event.preventDefault();
       if (!running.current) { setDeleteEntry(null); setError(""); }
@@ -146,12 +162,17 @@ export default function FileTreeMenu({ root, target, dismiss, changeEntry, onCha
       }}>
         <h2 id="tree-action-title">Move to Trash?</h2>
         <p>{deleteEntry.name}</p>
-        {error && <p className="file-tree-action-error" role="alert">{error}</p>}
+        {error && (
+          <p className="file-tree-action-error" role="alert">
+            <HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" />
+            {" "}{error}
+          </p>
+        )}
         <div className="confirmation-dialog-actions">
           <button type="button" ref={cancel} disabled={busy} onClick={() => { setDeleteEntry(null); setError(""); }}>Cancel</button>
           <button className="delete-confirm" type="submit" disabled={busy}>
             <HugeiconsIcon icon={Delete02Icon} size={16} aria-hidden="true" />
-            {busy ? "Working…" : "Move to Trash"}
+            {busy ? "Moving…" : "Move to Trash"}
           </button>
         </div>
       </form>

@@ -178,7 +178,7 @@ function ToastItem({ item, index, expanded, paused, offset }: {
           aria-label={`Dismiss ${item.title}`}
           onClick={() => dismiss(item.id)}
         >
-          <HugeiconsIcon icon={MultiplicationSignIcon} size={14} aria-hidden="true" />
+          <HugeiconsIcon icon={MultiplicationSignIcon} size={16} aria-hidden="true" focusable="false" />
         </button>
       </div>
     </li>

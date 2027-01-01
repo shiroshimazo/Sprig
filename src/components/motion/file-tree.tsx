@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { SharedLayoutBg } from "./shared-layout-bg";
-import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../lib/ease";
+import { EASE_OUT, TRANSITION_FAST, TRANSITION_SWAP } from "../../lib/ease";
 import { cn } from "../../lib/utils";
 
 type ItemMenu = (position: { x: number; y: number; opener: HTMLButtonElement }) => void;
@@ -97,8 +97,8 @@ export function FileTreeFile(_props: FileTreeFileProps) {
   return null;
 }
 
-const ROW_ENTER = { duration: 0.22, ease: EASE_OUT } as const;
-const BRANCH_DRAW = { duration: 0.3, ease: EASE_OUT } as const;
+const ROW_ENTER = { duration: 0.18, ease: EASE_OUT } as const;
+const BRANCH_DRAW = { duration: 0.2, ease: EASE_OUT } as const;
 
 function flattenItems(
   items: FileTreeItem[],
@@ -188,13 +188,13 @@ function DefaultIcon({
   reduce: boolean;
 }) {
   if (item.type === "file") {
-    return <HugeiconsIcon icon={File01Icon} size={13} aria-hidden="true" focusable="false" />;
+    return <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />;
   }
   if (reduce) {
     return (
       <HugeiconsIcon
         icon={open ? FolderOpenIcon : FolderClosedIcon}
-        size={13}
+        size={16}
         aria-hidden="true"
         focusable="false"
       />
@@ -208,12 +208,12 @@ function DefaultIcon({
         initial={{ opacity: 0, scale: 0.75, rotate: open ? -8 : 8 }}
         animate={{ opacity: 1, scale: 1, rotate: 0 }}
         exit={{ opacity: 0, scale: 0.75, rotate: open ? 8 : -8 }}
-        transition={SPRING_SWAP}
+        transition={TRANSITION_SWAP}
         className="file-tree-icon-swap"
       >
         <HugeiconsIcon
           icon={open ? FolderOpenIcon : FolderClosedIcon}
-          size={13}
+          size={16}
           aria-hidden="true"
           focusable="false"
         />
@@ -374,10 +374,10 @@ export function FileTree({
                   ? { duration: 0 }
                   : {
                       ...ROW_ENTER,
-                      delay: Math.min(row.position * 0.025, 0.1),
+                      delay: Math.min(row.position * 0.015, 0.06),
                     },
               }}
-              transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+              transition={reduce ? { duration: 0 } : TRANSITION_FAST}
             >
               <button
                 ref={(node) => {
@@ -431,13 +431,13 @@ export function FileTree({
                 <motion.span
                   aria-hidden="true"
                   animate={{ rotate: isOpen ? 90 : 0 }}
-                  transition={reduce ? { duration: 0 } : SPRING_SWAP}
+                  transition={reduce ? { duration: 0 } : TRANSITION_SWAP}
                   className={cn(
                     "file-tree-chevron",
                     !isFolder && "file-tree-chevron--hidden",
                   )}
                 >
-                  <HugeiconsIcon icon={ChevronRightIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={ChevronRightIcon} size={16} aria-hidden="true" focusable="false" />
                 </motion.span>
 
                 <span

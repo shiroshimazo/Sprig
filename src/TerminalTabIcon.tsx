@@ -10,9 +10,9 @@ export default function TerminalTabIcon({ value = "terminal" }: {
   return (
     <span className="terminal-tab-icon" role="img" aria-label={selected.label} title={selected.label}>
       {selected.src ? (
-        <img src={selected.src} width={14} height={14} alt="" />
+        <img src={selected.src} width={16} height={16} alt="" />
       ) : (
-        <HugeiconsIcon icon={CommandLineIcon} size={14} aria-hidden="true" focusable="false" />
+        <HugeiconsIcon icon={CommandLineIcon} size={16} aria-hidden="true" focusable="false" />
       )}
     </span>
   );

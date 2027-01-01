@@ -19,7 +19,7 @@ function HostedTerminal({ id, owner, active, onError }: {
   id: string;
   owner: string;
   active: boolean;
-  onError: (message: string) => void;
+  onError: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ReturnType<typeof createTerminalView> | null>(null);
@@ -34,7 +34,7 @@ function HostedTerminal({ id, owner, active, onError }: {
     let messages = Promise.resolve();
     const send = (message: ViewMessage) => {
       messages = messages.then(async () => { if (!disposed) await emitTo(owner, `terminal-view-${id}`, message); })
-        .catch((error: unknown) => { if (!disposed) onError(String(error)); });
+        .catch(() => { if (!disposed) onError(); });
     };
     const view = createTerminalView(element, {
       input: (data) => { if (attached && !exited) send({ type: "input", data }); },
@@ -60,11 +60,11 @@ function HostedTerminal({ id, owner, active, onError }: {
             if (isTauri()) {
               void getCurrentWindow().show()
                 .then(() => { if (!disposed) { view.fit(); terminal.focus(); } })
-                .catch((error: unknown) => { if (!disposed) onError(String(error)); });
+                .catch(() => { if (!disposed) onError(); });
             }
           });
         } else if (message.type === "output") terminal.write(new Uint8Array(message.data));
-        else if (message.type === "error") view.report(message.data);
+        else if (message.type === "error") view.report("The terminal connection was interrupted.");
         else if (message.type === "exit") {
           exited = true; terminal.options.disableStdin = true; terminal.writeln("\r\nShell exited.");
         } else if (message.type === "drain") {
@@ -86,8 +86,8 @@ function HostedTerminal({ id, owner, active, onError }: {
       unlisteners.push(close);
       send({ type: "ready" });
     };
-    void setup().catch((error: unknown) => {
-      if (!disposed) { onError(String(error)); if (isTauri()) void getCurrentWindow().show().catch(() => {}); }
+    void setup().catch(() => {
+      if (!disposed) { onError(); if (isTauri()) void getCurrentWindow().show().catch(() => {}); }
     });
     return () => {
       disposed = true;
@@ -120,15 +120,15 @@ function HostedTerminal({ id, owner, active, onError }: {
 export default function DetachedTerminal() {
   const [tabs, setTabs] = useState<DetachedTerminalInfo[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const everNonEmpty = useRef(false);
   const tabsRef = useRef<DetachedTerminalInfo[]>([]);
   tabsRef.current = tabs;
-  const reportError = useCallback((message: string) => setError(message), []);
+  const reportError = useCallback(() => setError(true), []);
 
   const sendView = useCallback((id: string, message: ViewMessage) => {
     const owner = tabsRef.current.find((tab) => tab.id === id)?.owner ?? MAIN_LABEL;
-    void emitTo(owner, `terminal-view-${id}`, message).catch((error: unknown) => setError(String(error)));
+    void emitTo(owner, `terminal-view-${id}`, message).catch(() => setError(true));
   }, []);
   const dockTab = useCallback((id: string) => sendView(id, { type: "dock" }), [sendView]);
   const closeTab = useCallback((id: string) => sendView(id, { type: "close" }), [sendView]);
@@ -165,8 +165,8 @@ export default function DetachedTerminal() {
       stops.push(stopOwner);
       // Every owner has to send its terminals again.
       void emit("detached-window", { type: "ready" } satisfies DetachedWindowMessage)
-        .catch((error: unknown) => { if (!disposed) setError(String(error)); });
-    })().catch((error: unknown) => { if (!disposed) setError(String(error)); });
+        .catch(() => { if (!disposed) setError(true); });
+    })().catch(() => { if (!disposed) setError(true); });
     return () => { disposed = true; stops.forEach((stop) => stop()); };
   }, []);
 
@@ -174,7 +174,7 @@ export default function DetachedTerminal() {
   // close the empty window instead of lingering.
   useEffect(() => {
     if (tabs.length === 0 && everNonEmpty.current && isTauri()) {
-      void getCurrentWindow().close().catch((error: unknown) => setError(String(error)));
+      void getCurrentWindow().close().catch(() => setError(true));
     }
   }, [tabs.length]);
 
@@ -210,8 +210,8 @@ export default function DetachedTerminal() {
         />
         <span className="detached-terminal-name" title={headerName}>{headerName}</span>
       </header>
-      <h2 className="sr-only">Detached terminals</h2>
-      {error && <p role="alert" className="dialog-error">{error}</p>}
+      <h1 className="sr-only">Detached terminals</h1>
+      {error && <p role="alert" className="dialog-error">Could not update terminals. Try again.</p>}
       {tabs.length > 0 && (
         <div className="detached-tabs" role="tablist" aria-label="Detached terminals">
           {tabs.map((tab) => {
@@ -233,10 +233,10 @@ export default function DetachedTerminal() {
                   {tab.name}
                 </button>
                 <button className="terminal-tab-add detached-tab-action" aria-label={`Dock ${tab.name} back to the main window`} title="Dock back to main window" onClick={() => dockTab(tab.id)}>
-                  <HugeiconsIcon icon={ArrowDownLeftIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={ArrowDownLeftIcon} size={16} aria-hidden="true" focusable="false" />
                 </button>
                 <button className="terminal-tab-add detached-tab-action" aria-label={`Close ${tab.name}`} title={`Close ${tab.name}`} onClick={() => closeTab(tab.id)}>
-                  <HugeiconsIcon icon={MultiplicationSignIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={MultiplicationSignIcon} size={16} aria-hidden="true" focusable="false" />
                 </button>
               </div>
             );
@@ -244,9 +244,9 @@ export default function DetachedTerminal() {
           <button className="terminal-tab-add detached-tab-action" aria-label="New terminal" title="New terminal" disabled={!activeId} onClick={() => {
             if (!activeId) return;
             const owner = tabs.find((tab) => tab.id === activeId)?.owner ?? MAIN_LABEL;
-            void emitTo(owner, "detached-window", { type: "create", sourceId: activeId } satisfies DetachedWindowMessage).catch((error: unknown) => setError(String(error)));
+            void emitTo(owner, "detached-window", { type: "create", sourceId: activeId } satisfies DetachedWindowMessage).catch(() => setError(true));
           }}>
-            <HugeiconsIcon icon={PlusSignIcon} size={13} aria-hidden="true" focusable="false" />
+            <HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden="true" focusable="false" />
           </button>
         </div>
       )}
@@ -257,9 +257,9 @@ export default function DetachedTerminal() {
       </div>
       {tabs.length === 0 && (
         <div className="detached-empty">
-          <HugeiconsIcon icon={CommandLineIcon} size={20} aria-hidden="true" focusable="false" />
+          <HugeiconsIcon icon={CommandLineIcon} size={16} aria-hidden="true" focusable="false" />
           <p>No terminals here yet.</p>
-          <p>Use the ↗ button on a terminal tab in the main window to move it into this window.</p>
+          <p>Use the pop-out button on a terminal tab in the main window to move it here.</p>
         </div>
       )}
     </main>

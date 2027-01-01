@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { SPRING_LAYOUT } from "../../lib/ease";
+import { TRANSITION_FAST } from "../../lib/ease";
 import { cn } from "../../lib/utils";
 
 export interface SharedLayoutBgProps
@@ -41,13 +41,6 @@ export interface SharedLayoutBgProps
 }
 
 const variants: Variants = {
-  initial: { opacity: 0, filter: "blur(6px)" },
-  animate: { opacity: 1, filter: "blur(0px)" },
-  exit: (isActive: boolean) =>
-    !isActive ? { opacity: 0, filter: "blur(6px)" } : {},
-};
-
-const reducedVariants: Variants = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
   exit: (isActive: boolean) => (!isActive ? { opacity: 0 } : {}),
@@ -107,18 +100,19 @@ export const SharedLayoutBg = forwardRef<HTMLElement, SharedLayoutBgProps>(
             <AnimatePresence custom={activeId !== null}>
               {activeId !== null ? (
                 <motion.div
-                  variants={reduce ? reducedVariants : variants}
+                  variants={variants}
                   initial="initial"
                   animate="animate"
                   exit="exit"
                   custom={activeId !== null}
+                  transition={reduce ? { duration: 0 } : TRANSITION_FAST}
                   className={cn("beui-pill-anchor", pillContainerClassName)}
                   style={{ left: -inset, right: -inset }}
                 >
                   {activeId === childKey ? (
                     <motion.div
                       layoutId={`shared-bg-${uid}`}
-                      transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                      transition={reduce ? { duration: 0 } : TRANSITION_FAST}
                       className={cn("beui-pill", pillClassName)}
                     />
                   ) : null}
@@ -133,7 +127,7 @@ export const SharedLayoutBg = forwardRef<HTMLElement, SharedLayoutBgProps>(
               >
                 <motion.div
                   layoutId={reduce ? undefined : `selected-bg-${uid}`}
-                  transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                  transition={reduce ? { duration: 0 } : TRANSITION_FAST}
                   className={cn("beui-pill", selectedPillClassName)}
                 />
               </div>

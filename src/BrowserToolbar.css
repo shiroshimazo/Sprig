@@ -1,14 +1,23 @@
 .browser-toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 100dvh;
   padding: 0 12px;
   border-bottom: 1px solid var(--border);
   background: var(--background);
+  font-family: inherit;
 }
 
-.browser-toolbar .window-controls { flex-shrink: 0; }
+.browser-toolbar:has(.browser-address-error) {
+  align-items: flex-start;
+  padding-top: 1px;
+}
+
+.browser-toolbar .window-controls {
+  flex-shrink: 0;
+  height: 34px;
+}
 
 .browser-navigation {
   display: flex;
@@ -19,46 +28,78 @@
 .browser-navigation button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
 .browser-navigation button:hover { background: var(--control); color: var(--text); }
+.browser-navigation button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .browser-address {
-  position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
 }
 
 .browser-address input {
   width: 100%;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #666;
+  border-radius: 6px;
   background: var(--control);
   color: var(--text);
-  text-overflow: ellipsis;
+  font: inherit;
+  font-size: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: border-color 150ms ease-out;
 }
 
-.browser-address input:focus-visible { outline-offset: 0; }
+.browser-address input::placeholder { color: var(--text-muted); opacity: 1; }
+
+.browser-address input:focus,
+.browser-address input:focus-visible {
+  border-color: var(--text);
+  outline: none;
+}
+
+.browser-address input[aria-invalid="true"] { border-color: #fca5a5; }
 
 .browser-address-error {
-  position: absolute;
-  inset: 100% 0 auto;
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
   color: #fca5a5;
-  font-size: 10px;
-  line-height: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 
+.browser-address-error svg { flex: none; }
+
 .browser-drag { align-self: stretch; width: 28px; flex-shrink: 0; }
+
+@media (pointer: coarse) {
+  .browser-navigation button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .browser-address input { min-height: 44px; }
+  .browser-toolbar:has(.browser-address-error) .browser-address input { min-height: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-navigation button,
+  .browser-address input { transition: none; }
+}

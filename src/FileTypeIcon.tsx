@@ -84,5 +84,5 @@ export default function FileTypeIcon({ name }: { name: string }) {
     ?? (imageMediaType(filename) ? imageFile : undefined)
     ?? [File01Icon, "currentColor"];
 
-  return <HugeiconsIcon icon={icon} color={color} size={13} aria-hidden="true" focusable="false" />;
+  return <HugeiconsIcon icon={icon} color={color} size={16} aria-hidden="true" focusable="false" />;
 }

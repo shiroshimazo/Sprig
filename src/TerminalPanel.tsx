@@ -10,6 +10,23 @@ import type { TerminalEvent, OwnerEnvelope, OwnerMessage, ViewMessage } from "./
 import type { TerminalIconId } from "./terminalIcons";
 import type { Prompt } from "./Composer";
 
+const START_ERRORS = new Set([
+  "Install Codex CLI and restart the IDE.",
+  "Install Node.js to run Codex.",
+  "Select the working folder through Open Folder first.",
+  "Working folder is unavailable or outside the selected scope.",
+  "Choose a workspace first.",
+  "This terminal is already running.",
+  "The application is closing.",
+  "Enter a valid prompt.",
+]);
+
+function startErrorMessage(error: unknown) {
+  return typeof error === "string" && START_ERRORS.has(error)
+    ? error
+    : "Could not start the terminal. Try again.";
+}
+
 export type TerminalPanelHandle = { popOut: () => void };
 
 export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedChange, onCloseRequested, onSessionReady, onIconChange, ref }: {
@@ -44,7 +61,7 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
     const sendInput = (data: string) => {
       if (connected) writes = writes.then(async () => {
         if (!disposed && connected) await invoke("terminal_write", { id, data });
-      }).catch((error) => view.report(error));
+      }).catch(() => view.report("Could not send input. Try again."));
     };
     const syncSize = async (cols: number, rows: number) => {
       pendingSize = { cols, rows };
@@ -55,12 +72,12 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
           const size = pendingSize; pendingSize = null;
           await invoke("terminal_resize", { id, ...size });
         }
-      } catch (error) { if (!disposed && connected) view.report(error); }
+      } catch { if (!disposed && connected) view.report("Could not resize the terminal. Try again."); }
       finally { resizing = false; }
     };
     const send = (message: OwnerMessage) => {
       messages = messages.then(async () => { if (!disposed) await emitTo(DETACHED_LABEL, "terminal-owner", { id, message } satisfies OwnerEnvelope); })
-        .catch((error) => { if (!disposed) { view.report(error); dock(); } });
+        .catch(() => { if (!disposed) { view.report("Could not reach the detached terminal window. Terminal restored."); dock(); } });
     };
     const view = createTerminalView(element, {
       input: (data) => { if (!relay.detached) sendInput(data); },
@@ -78,7 +95,8 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
       if (consumed < 64 * 1024) return;
       const count = consumed;
       consumed = 0;
-      void emitTo(getCurrentWindow().label, `terminal-consumed-${output.id}`, count).catch(view.report);
+      void emitTo(getCurrentWindow().label, `terminal-consumed-${output.id}`, count)
+        .catch(() => view.report("Could not update the terminal connection."));
     };
     const relay = new TerminalRelay((event) => {
       if (disposed) return;
@@ -86,7 +104,7 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
         const data = new Uint8Array(event.data);
         terminal.write(data, () => acknowledge(data.length));
       }
-      else if (event.type === "error") view.report(event.data);
+      else if (event.type === "error") view.report("The terminal connection was interrupted.");
       else {
         exited = true; connected = false; terminal.options.disableStdin = true;
         iconChanged.current("terminal");
@@ -139,13 +157,13 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
       if (disposed) closed(); else unlisteners.push(closed);
     };
     const listenersReady = isTauri() ? subscribe() : Promise.resolve();
-    void listenersReady.catch(view.report);
+    void listenersReady.catch(() => view.report("Could not connect to the terminal. Try again."));
     popOut.current = () => {
       if (!isTauri() || !connected || disposed || opening || relay.detached) return;
       opening = true;
       timeout = setTimeout(() => { view.report("Pop-out window did not connect. Terminal restored."); dock(); }, 15000);
       void listenersReady.then(() => invoke("terminal_popout", { id }))
-        .catch((error) => { view.report(error); dock(); });
+        .catch(() => { view.report("Could not open the terminal window. Try again."); dock(); });
     };
     view.fit();
     if (output) {
@@ -161,8 +179,8 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
           sessionReady.current(id);
           if (prompt) terminal.focus();
           await syncSize(terminal.cols, terminal.rows);
-        }).catch(error => {
-          if (!disposed) { onStart?.(false); view.report(error); }
+        }).catch((error) => {
+          if (!disposed) { onStart?.(false); view.report(startErrorMessage(error)); }
         });
       });
     } else {

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { fileName } from "./filePaths";
 
-type Preview = { url: string } | { error: string };
+type Preview = { url: string } | { error: true };
+
+const IMAGE_ERROR_MESSAGE = "The image is damaged or uses an unsupported format.";
 
 export default function ImagePreview({ path, mediaType, source }: {
   path: string;
@@ -23,8 +27,8 @@ export default function ImagePreview({ path, mediaType, source }: {
         const image = Array.isArray(data) ? Uint8Array.from(data) : data;
         url = URL.createObjectURL(new Blob([image], { type: mediaType }));
         setPreview({ url });
-      } catch (error) {
-        if (!disposed) setPreview({ error: error instanceof Error ? error.message : String(error) });
+      } catch {
+        if (!disposed) setPreview({ error: true });
       }
     }
 
@@ -39,8 +43,10 @@ export default function ImagePreview({ path, mediaType, source }: {
   if ("error" in preview) return (
     <div className="file-error">
       <div role="alert">
-        <strong>Image could not be opened</strong>
-        <p>{preview.error}</p>
+        <strong>
+          <HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" focusable="false" /> Image could not be opened
+        </strong>
+        <p>{IMAGE_ERROR_MESSAGE}</p>
       </div>
       <button type="button" onClick={() => {
         setPreview(null);
@@ -54,7 +60,7 @@ export default function ImagePreview({ path, mediaType, source }: {
       <img
         src={preview.url}
         alt={fileName(path)}
-        onError={() => setPreview({ error: "The image is damaged or uses an unsupported format." })}
+        onError={() => setPreview({ error: true })}
       />
     </div>
   );

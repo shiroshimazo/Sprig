@@ -8,7 +8,7 @@ import type { DetachedWindowMessage } from "./terminalRelay";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, CommandLineIcon, File01Icon, FilePlusIcon, Folder01Icon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowUpRightIcon, CommandLineIcon, File01Icon, FilePlusIcon, Folder01Icon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
 import { beyondDragThreshold, isOutsideWindow, type WindowBounds } from "./terminalDrag";
 import ResizeHandle from "./ResizeHandle";
 import FolderTree from "./FolderTree";
@@ -25,6 +25,7 @@ import TerminalTabIcon from "./TerminalTabIcon";
 import type { TerminalIconId } from "./terminalIcons";
 import { fileName, isInsideFolder, normalizePath } from "./filePaths";
 import QuickOpen from "./QuickOpen";
+import { getUserMessage } from "./UserMessage";
 import { toast } from "./components/ui/toast-stack";
 
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -248,7 +249,7 @@ function App() {
       })
       .catch((error) => {
         if (cancelled) return;
-        setDialogError(`Cannot reopen the last folder: ${error instanceof Error ? error.message : String(error)}`);
+        setDialogError(getUserMessage(error, "Could not reopen the last folder. Choose it again."));
       })
       .finally(ready);
     return () => { cancelled = true; };
@@ -268,8 +269,7 @@ function App() {
     try {
       await invoke(kind === "browser" ? "browser_open" : "window_new");
     } catch (error) {
-      const label = kind === "browser" ? "the browser" : "a new window";
-      setDialogError(`Cannot open ${label}: ${error instanceof Error ? error.message : String(error)}`);
+      setDialogError(getUserMessage(error, kind === "browser" ? "Could not open the browser. Try again." : "Could not open a new window. Try again."));
     } finally {
       setWindowPending(false);
     }
@@ -331,7 +331,7 @@ function App() {
       if (document.current === content) toast.success("File saved", fileName(path));
       return document.current === content;
     } catch (error) {
-      setSaveError(`Cannot save ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      setSaveError(getUserMessage(error, "Could not save the file. Try again."));
       return false;
     } finally {
       saving.current = false;
@@ -345,7 +345,7 @@ function App() {
     dialog.showModal();
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const animation = reducedMotion.matches ? null : dialog.animate({ opacity: [0, 1] }, {
-      duration: 120,
+      duration: 150,
       // Equivalent quadratic ease-out with linear time.
       easing: "cubic-bezier(0.333333, 0.666667, 0.666667, 1)",
     });
@@ -406,10 +406,10 @@ function App() {
         event.preventDefault();
         if (await confirmLeaving([...documents.current.keys()])) {
           try { await appWindow.destroy(); }
-          catch (error) { setSaveError(`Cannot close window: ${String(error)}`); }
+          catch (error) { setSaveError(getUserMessage(error, "Could not close the window. Try again.")); }
         }
       }).then((stop) => { if (disposed) stop(); else unlisten = stop; })
-        .catch((error) => setSaveError(`Cannot register close protection: ${String(error)}`));
+        .catch((error) => setSaveError(getUserMessage(error, "Could not protect unsaved changes. Restart the app.")));
     }
     return () => { disposed = true; unlisten?.(); window.removeEventListener("beforeunload", beforeUnload); };
   }, [confirmLeaving]);
@@ -505,7 +505,7 @@ function App() {
       setContentRevision((revision) => revision + 1);
     } catch (error) {
       if (request === readRequest.current) {
-        setFileError(`Cannot open ${path}: ${error instanceof Error ? error.message : String(error)}`);
+        setFileError(getUserMessage(error, "Could not open the file. Try again."));
       }
     } finally {
       if (request === readRequest.current) setLoadingPath(null);
@@ -602,7 +602,7 @@ function App() {
         }
       }
     } catch (error) {
-      setDialogError(`Could not open ${directory ? "folder" : "file"} dialog: ${error instanceof Error ? error.message : String(error)}`);
+      setDialogError(getUserMessage(error, `Could not open the ${directory ? "folder" : "file"} dialog. Try again.`));
     } finally {
       dialogActive.current = false;
       setDialogPending(false);
@@ -616,7 +616,7 @@ function App() {
       aria-expanded={sidebarVisible}
       onClick={() => setSidebarVisible(!sidebarVisible)}
     >
-      <HugeiconsIcon icon={SidebarLeftIcon} size={13} aria-hidden="true" focusable="false" />
+      <HugeiconsIcon icon={SidebarLeftIcon} size={16} aria-hidden="true" focusable="false" />
     </button>
   );
 
@@ -624,6 +624,7 @@ function App() {
 
   return (
     <div className="ide">
+      <h1 className="sr-only">Sprig</h1>
       {quickOpenVisible && folderPath && <QuickOpen
         key={folderPath}
         folder={folderPath}
@@ -635,14 +636,14 @@ function App() {
         <p>{promptPath}</p>
         <p>Save your edits or discard them before continuing.</p>
         <div className="confirmation-dialog-actions">
-          <button onClick={() => respond("save")}>Save</button>
-          <button onClick={() => respond("discard")}>Discard</button>
+          <button className="confirmation-primary" onClick={() => respond("save")}>Save</button>
+          <button className="confirmation-discard" onClick={() => respond("discard")}>Discard</button>
           <button autoFocus onClick={() => respond("cancel")}>Cancel</button>
         </div>
       </dialog>
       {dragGhost && (
         <div ref={dragGhostRef} className="terminal-drag-ghost" style={{ transform: "translate(-1000px, -1000px)" }} aria-hidden="true">
-          <HugeiconsIcon icon={CommandLineIcon} size={13} aria-hidden="true" focusable="false" />
+          <HugeiconsIcon icon={CommandLineIcon} size={16} aria-hidden="true" focusable="false" />
           <span className="terminal-drag-ghost-name">{dragGhost.name}</span>
         </div>
       )}
@@ -662,44 +663,44 @@ function App() {
               title="File menu"
               onClick={() => setFileMenuOpen((open) => !open)}
             >
-              <HugeiconsIcon icon={Menu01Icon} size={13} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={Menu01Icon} size={16} aria-hidden="true" focusable="false" />
             </button>
             {fileMenuOpen && (
               <div className="file-menu" id="file-menu" role="menu" aria-label="File actions">
                 <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("file"); }}>
-                  <HugeiconsIcon icon={PlusSignIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden="true" focusable="false" />
                   New File
                 </button>
                 <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("folder"); }}>
-                  <HugeiconsIcon icon={Folder01Icon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={Folder01Icon} size={16} aria-hidden="true" focusable="false" />
                   New Folder
                 </button>
                 <button role="menuitem" disabled={!filePath || !!previewType || savePending} onClick={() => { setFileMenuOpen(false); void saveFile(); }}>
-                  <HugeiconsIcon icon={SaveIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={SaveIcon} size={16} aria-hidden="true" focusable="false" />
                   {savePending ? "Saving..." : "Save"}
                 </button>
                 <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(false); }}>
-                  <HugeiconsIcon icon={File01Icon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
                   Open File
                 </button>
                 <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(true); }}>
-                  <HugeiconsIcon icon={FolderOpenIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={FolderOpenIcon} size={16} aria-hidden="true" focusable="false" />
                   Open Folder
                 </button>
                 <button role="menuitem" disabled={dialogPending || !folderPath} aria-keyshortcuts="Control+P Meta+P" title={folderPath ? "Quick Open (Ctrl+P)" : "Open a folder first"} onClick={() => {
                   fileMenuButton.current?.focus();
                   showQuickOpen();
                 }}>
-                  <HugeiconsIcon icon={File01Icon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
                   Quick Open
                 </button>
                 <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("editor"); }}>
-                  <HugeiconsIcon icon={WindowsNewIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={WindowsNewIcon} size={16} aria-hidden="true" focusable="false" />
                   New Window
                 </button>
               </div>
             )}
-            {dialogPending && <span className="toolbar-note" role="status">Dialog openâ€¦</span>}
+            {dialogPending && <span className="toolbar-note" role="status">Dialog open…</span>}
           </div>
           {windows && <div className="panel-actions">{sidebarToggle}</div>}
         </div>
@@ -719,13 +720,18 @@ function App() {
               aria-expanded={terminalVisible}
               onClick={() => setTerminalVisible(!terminalVisible)}
             >
-              <HugeiconsIcon icon={TerminalIcon} size={13} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
             </button>
           </div>
         </div>
       </header>
 
-      {dialogError && <p className="dialog-error" role="alert">{dialogError}</p>}
+      {dialogError && (
+        <div className="dialog-error" role="alert">
+          <span>{dialogError}</span>
+          <button type="button" onClick={() => setDialogError(null)}>Dismiss</button>
+        </div>
+      )}
       <div className="workspace" style={{ gridTemplateColumns: sidebarVisible ? `${sidebarWidth}% 4px minmax(0, 1fr)` : "minmax(0, 1fr)" }}>
         <aside id="files-panel" className="sidebar" hidden={!sidebarVisible} aria-labelledby="files-heading">
           <div className="panel-header">
@@ -740,7 +746,13 @@ function App() {
             </div>}
           </div>
           <div className="sidebar-content">
-            {sidebarMode === "source" ? <SourceControl control={sourceControl} path={folderPath} /> : folderPath ? <FolderTree key={folderPath} path={folderPath} name={folderName ?? folderPath} activePath={filePath} onOpenFile={openFile} changeEntry={changeTreeEntry} creation={creation} onCreationDone={() => { setCreation(null); bumpGitStatus(); }} changedPaths={changedPaths} refreshToken={treeRefresh} onFilesChanged={bumpGitStatus} /> : <p className="sidebar-empty">No folder open.</p>}
+            {sidebarMode === "source" ? <SourceControl control={sourceControl} path={folderPath} /> : folderPath ? <FolderTree key={folderPath} path={folderPath} name={folderName ?? folderPath} activePath={filePath} onOpenFile={openFile} changeEntry={changeTreeEntry} creation={creation} onCreationDone={() => { setCreation(null); bumpGitStatus(); }} changedPaths={changedPaths} refreshToken={treeRefresh} onFilesChanged={bumpGitStatus} /> : (
+              <div className="sidebar-empty">
+                <p>No folder open.</p>
+                <p>Choose a folder to browse files and start editing.</p>
+                <button type="button" className="sidebar-empty-action" disabled={dialogPending} onClick={() => void selectPath(true)}>Open folder</button>
+              </div>
+            )}
           </div>
           <div className="sidebar-switch" aria-label="Sidebar controls">
             <button
@@ -750,7 +762,7 @@ function App() {
               title="Files"
               onClick={() => setSidebarMode("files")}
             >
-              <HugeiconsIcon icon={File01Icon} size={12} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
             </button>
             <button
               type="button"
@@ -759,10 +771,10 @@ function App() {
               title="Source Control"
               onClick={() => setSidebarMode("source")}
             >
-              <HugeiconsIcon icon={GitBranchIcon} size={12} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={GitBranchIcon} size={16} aria-hidden="true" focusable="false" />
             </button>
             <button type="button" disabled={windowPending} aria-label="Open browser" title="Open browser" onClick={() => void openNewWindow("browser")}>
-              <HugeiconsIcon icon={Globe02Icon} size={12} aria-hidden="true" focusable="false" />
+              <HugeiconsIcon icon={Globe02Icon} size={16} aria-hidden="true" focusable="false" />
             </button>
           </div>
         </aside>
@@ -811,7 +823,7 @@ function App() {
                           <span className="file-tab-name">{name}</span>
                         </button>
                         <button className="file-tab-close" aria-label={`Close ${name}`} title={`Close ${name}`} onClick={() => void closeTab(tabPath)}>
-                          <HugeiconsIcon icon={MultiplicationSignIcon} size={13} aria-hidden="true" focusable="false" />
+                          <HugeiconsIcon icon={MultiplicationSignIcon} size={16} aria-hidden="true" focusable="false" />
                         </button>
                       </div>
                     );
@@ -828,13 +840,13 @@ function App() {
             {loadingPath && <p className="file-message" role="status">Opening {loadingPath}...</p>}
             {fileError && (
               <div className="file-error">
-                <div role="alert"><strong>File could not be opened</strong><p>{fileError}</p><p>Your current edits are unchanged. Check the file and try opening it again.</p></div>
+                <div role="alert"><strong><HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" focusable="false" />File could not be opened</strong><p>{fileError}</p><p>Your current edits are unchanged. Check the file and try opening it again.</p></div>
                 <button aria-label="Dismiss file error" onClick={() => setFileError(null)}>Dismiss</button>
               </div>
             )}
             {saveError && (
               <div className="file-error">
-                <div role="alert"><strong>Action failed</strong><p>{saveError}</p><p>Your unsaved edits remain in memory.</p></div>
+                <div role="alert"><strong><HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" focusable="false" />Action failed</strong><p>{saveError}</p><p>Your unsaved edits remain in memory.</p></div>
                 <button aria-label="Dismiss save error" onClick={() => setSaveError(null)}>Dismiss</button>
               </div>
             )}
@@ -867,7 +879,7 @@ function App() {
                         aria-controls={`terminal-pane-${tab.id}`}
                         tabIndex={selected ? 0 : -1}
                         className="terminal-tab-select"
-                        title={`${tab.cwd ?? tab.name} â€” drag the tab outside the window to move it into its own window`}
+                        title={`${tab.cwd ?? tab.name} — drag the tab outside the window to move it into its own window`}
                         onPointerDown={(event) => startTerminalDrag(event, tab)}
                         onPointerMove={moveTerminalDrag}
                         onPointerUp={(event) => endTerminalDrag(event, true)}
@@ -895,10 +907,10 @@ function App() {
                         {tab.name}
                       </button>
                       <button className="terminal-tab-add terminal-tab-popout" aria-label={`Pop out ${tab.name}`} title="Move terminal into a shared window" onClick={() => requestPopOut(tab.id)}>
-                        <HugeiconsIcon icon={ArrowUpRightIcon} size={13} aria-hidden="true" focusable="false" />
+                        <HugeiconsIcon icon={ArrowUpRightIcon} size={16} aria-hidden="true" focusable="false" />
                       </button>
                       <button className="terminal-tab-close" aria-label={`Close ${tab.name}`} title={`Close ${tab.name}`} onClick={() => closeTerminal(tab.id)}>
-                        <HugeiconsIcon icon={MultiplicationSignIcon} size={13} aria-hidden="true" focusable="false" />
+                        <HugeiconsIcon icon={MultiplicationSignIcon} size={16} aria-hidden="true" focusable="false" />
                       </button>
                     </div>
                   );
@@ -909,7 +921,7 @@ function App() {
                   title="New terminal"
                   onClick={addTerminal}
                 >
-                  <HugeiconsIcon icon={PlusSignIcon} size={13} aria-hidden="true" focusable="false" />
+                  <HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden="true" focusable="false" />
                 </button>
               </div>
             </div>
@@ -943,7 +955,7 @@ function App() {
               ))}
               {dockedTerminals.length === 0 && (
                 <div className="terminal-empty">
-                  <p>{terminals.length ? "Terminals are open in separate app windows. Close those windows to dock them here." : "No terminal open."}</p>
+                  <p>{terminals.length ? "Terminals are open in separate app windows. Close those windows to dock them here." : "Open a terminal to run commands."}</p>
                   <button className="terminal-empty-action" onClick={addTerminal}>Open Terminal</button>
                 </div>
               )}

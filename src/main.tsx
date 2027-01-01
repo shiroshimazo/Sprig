@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 // come from Cascadia itself. The latin-only files leave them to a fallback font whose
 // metrics differ from the terminal cell, which breaks block art.
 import "@fontsource/cascadia-mono/400.css";
+import "@fontsource/cascadia-mono/500.css";
 import "@fontsource/cascadia-mono/600.css";
 import "@fontsource/cascadia-code/400.css";
 import "@fontsource/cascadia-code/400-italic.css";

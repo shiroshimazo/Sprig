@@ -87,7 +87,7 @@ const editorExtensions = [
   search({ top: true }),
   keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
   EditorView.theme({
-    "&": { height: "100%", fontSize: "13px", color: editorColors.foreground, backgroundColor: "var(--background)" },
+    "&": { height: "100%", fontSize: "14px", color: editorColors.foreground, backgroundColor: "var(--background)" },
     ".cm-scroller": { overflow: "auto", fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, monospace', fontVariantLigatures: "contextual", lineHeight: "2" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: editorColors.cursor },
     ".cm-activeLine": { backgroundColor: "#383e4a" },
@@ -104,7 +104,7 @@ const editorExtensions = [
     ".cm-searchMatch-selected": { backgroundColor: "#42557b", outline: "1px solid #42557b" },
     ".cm-selectionMatch": { backgroundColor: "#abb2bf14" },
     ".cm-tooltip": { backgroundColor: "#21252b", border: "1px solid #181a1f", color: editorColors.foreground },
-    "&.cm-focused": { outline: "none" },
+    "&.cm-focused": { outline: "1px solid var(--text)", outlineOffset: "-1px" },
     ".cm-content:focus-visible": { outline: "none" },
     ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: editorColors.selection },
   }, { dark: true }),

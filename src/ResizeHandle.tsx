@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
 
+const MIN_SIZE_PERCENT = 15;
+const MAX_VERTICAL_PERCENT = 45;
+const MAX_HORIZONTAL_PERCENT = 60;
+const KEYBOARD_STEP_PERCENT = 2;
+
 type ResizeHandleProps = {
   panel: string;
   label: string;
@@ -11,8 +16,8 @@ type ResizeHandleProps = {
 export default function ResizeHandle({ panel, label, orientation, value, onResize }: ResizeHandleProps) {
   const drag = useRef<{ pointer: number; start: number; value: number; size: number } | null>(null);
   const vertical = orientation === "vertical";
-  const min = 15;
-  const max = vertical ? 45 : 60;
+  const min = MIN_SIZE_PERCENT;
+  const max = vertical ? MAX_VERTICAL_PERCENT : MAX_HORIZONTAL_PERCENT;
   const resize = (next: number) => onResize(Math.min(max, Math.max(min, next)));
   const frame = useRef(0);
   const pending = useRef(value);
@@ -75,7 +80,7 @@ export default function ResizeHandle({ panel, label, orientation, value, onResiz
         event.preventDefault();
         if (event.key === "Home") resize(min);
         else if (event.key === "End") resize(max);
-        else resize(value + (event.key === increase ? 2 : -2));
+        else resize(value + (event.key === increase ? KEYBOARD_STEP_PERCENT : -KEYBOARD_STEP_PERCENT));
       }}
     />
   );

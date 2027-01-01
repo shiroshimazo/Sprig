@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { FileTree, FileTreeFile, FileTreeFolder } from "./components/motion/file-tree";
 import { toast } from "./components/ui/toast-stack";
 import FileTypeIcon from "./FileTypeIcon";
 import FileTreeMenu, { type ChangeTreeEntry, type FileTreeMenuTarget } from "./FileTreeMenu";
 import { changedTreePaths, isInsideFolder, normalizePath } from "./filePaths";
+import { ENTRY_NAME_HINT, getEntryNameCharacterError, getEntryNameError, trimEntryName, VALIDATION_TOAST_MESSAGE } from "./Validation";
+import { getUserMessage } from "./UserMessage";
 
 export type FileEntry = {
   name: string;
@@ -43,6 +47,10 @@ const EMPTY_SUFFIX = "::empty";
 // The native watcher already collects the first 40 ms of a burst.
 const RELOAD_DEBOUNCE_MS = 80;
 
+function isContextMenuTarget(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest(".context-menu");
+}
+
 export default function FolderTree({ path, name = path, activePath, onOpenFile, changeEntry, creation, onCreationDone, changedPaths = [], refreshToken, onFilesChanged }: FolderTreeProps) {
   const cache = useRef(new Map<string, CacheEntry>());
   const pending = useRef(new Set<string>());
@@ -63,20 +71,34 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
   const debounce = useRef<number | null>(null);
   const [draft, setDraft] = useState<{ parent: string; kind: "file" | "folder" } | null>(null);
   const [menu, setMenu] = useState<FileTreeMenuTarget | null>(null);
-  const [rename, setRename] = useState<{ path: string; submit: (name: string, onError: (message: string) => void) => Promise<boolean> } | null>(null);
+  const [rename, setRename] = useState<{ path: string; name: string; submit: (name: string, onError: (message: string) => void) => Promise<boolean> } | null>(null);
   const [renameName, setRenameName] = useState("");
-  const [renameError, setRenameError] = useState("");
+  const [renameTouched, setRenameTouched] = useState(false);
+  const [renameCharacterError, setRenameCharacterError] = useState<string | null>(null);
+  const [renameServerError, setRenameServerError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const renamingRef = useRef(false);
   const renameInput = useRef<HTMLInputElement>(null);
   const [entryName, setEntryName] = useState("");
-  const [creationError, setCreationError] = useState<string | null>(null);
+  const [creationTouched, setCreationTouched] = useState(false);
+  const [creationCharacterError, setCreationCharacterError] = useState<string | null>(null);
+  const [creationServerError, setCreationServerError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((version) => version + 1), []);
+  const creationFieldId = useId();
+  const renameFieldId = useId();
+  const creationInputId = `${creationFieldId}-input`;
+  const creationHintId = `${creationFieldId}-hint`;
+  const creationErrorId = `${creationFieldId}-error`;
+  const renameInputId = `${renameFieldId}-input`;
+  const renameHintId = `${renameFieldId}-hint`;
+  const renameErrorId = `${renameFieldId}-error`;
+  const creationError = creationCharacterError ?? creationServerError ?? (creationTouched ? getEntryNameError(entryName) : null);
+  const renameError = renameCharacterError ?? renameServerError ?? (renameTouched ? getEntryNameError(renameName) : null);
 
   // A file is marked when it has changes that are not committed yet. A folder
   // is marked when it holds a file with such changes.
@@ -95,7 +117,7 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
       if (cache.current.get(folder) === loading) cache.current.set(folder, { entries, loading: false });
     } catch (cause) {
       if (cache.current.get(folder) === loading) {
-        cache.current.set(folder, { error: cause instanceof Error ? cause.message : String(cause), loading: false });
+        cache.current.set(folder, { error: getUserMessage(cause, "Could not load folder. Try again."), loading: false });
       }
     } finally {
       pending.current.delete(folder);
@@ -195,7 +217,9 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
     const parent = selectedFolder.current;
     setDraft({ parent, kind: creation.kind });
     setEntryName("");
-    setCreationError(null);
+    setCreationTouched(false);
+    setCreationCharacterError(null);
+    setCreationServerError(null);
     setExpandedIds((ids) => ids.includes(parent) ? ids : [...ids, parent]);
     if (!cache.current.has(parent)) void load(parent);
   }, [creation, load]);
@@ -204,46 +228,92 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
 
   useEffect(() => {
     if (!draft && !rename) return;
-    const isMenu = (target: EventTarget | null) => target instanceof Element && !!target.closest(".context-menu");
-    function dismiss(from: EventTarget | null, to: EventTarget | null) {
-      // The input's context menu borrows focus until it closes.
-      if (isMenu(to)) return;
-      const fromMenu = isMenu(from);
-      if (draft && !creatingRef.current && (from === input.current || fromMenu) && to !== input.current) {
-        setDraft(null);
-        onCreationDone();
-      }
-      if (rename && !renamingRef.current && (from === renameInput.current || fromMenu) && to !== renameInput.current) {
-        setRename(null);
-      }
+    function dismissFromMenu(from: EventTarget | null, to: EventTarget | null) {
+      if (isContextMenuTarget(to) || !isContextMenuTarget(from)) return;
+      if (draft) handleCreationBlur();
+      if (rename) handleRenameBlur();
     }
-    const onBlur = (event: FocusEvent) => dismiss(event.target, event.relatedTarget);
-    const onPointerDown = (event: PointerEvent) => {
-      if (isMenu(document.activeElement)) dismiss(document.activeElement, event.target);
+    const onFocusOut = (event: FocusEvent) => {
+      if (isContextMenuTarget(event.target)) dismissFromMenu(event.target, event.relatedTarget);
     };
-    document.addEventListener("focusout", onBlur);
+    const onPointerDown = (event: PointerEvent) => {
+      if (isContextMenuTarget(document.activeElement)) dismissFromMenu(document.activeElement, event.target);
+    };
+    document.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
-      document.removeEventListener("focusout", onBlur);
+      document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
-  }, [draft, rename, onCreationDone]);
+  }, [draft, rename, entryName, renameName, onCreationDone]);
+
+  function changeEntryName(nextValue: string) {
+    const characterError = getEntryNameCharacterError(nextValue);
+    if (characterError) {
+      setCreationCharacterError(characterError);
+      return;
+    }
+    setCreationCharacterError(null);
+    setCreationServerError(null);
+    setEntryName(nextValue);
+  }
+
+  function changeRenameName(nextValue: string) {
+    const characterError = getEntryNameCharacterError(nextValue);
+    if (characterError) {
+      setRenameCharacterError(characterError);
+      return;
+    }
+    setRenameCharacterError(null);
+    setRenameServerError(null);
+    setRenameName(nextValue);
+  }
+
+  function handleCreationBlur() {
+    if (!draft || creatingRef.current) return;
+    if (entryName === "") {
+      setDraft(null);
+      onCreationDone();
+      return;
+    }
+    setCreationTouched(true);
+    setCreationCharacterError(null);
+  }
+
+  function handleRenameBlur() {
+    if (!rename || renamingRef.current) return;
+    if (trimEntryName(renameName) === rename.name) {
+      finishRename(renameInput.current?.closest('[role="tree"]') ?? null, false);
+      return;
+    }
+    setRenameTouched(true);
+    setRenameCharacterError(null);
+  }
 
   async function submitCreation() {
     if (!draft || creatingRef.current) return;
-    if (!entryName.trim()) { setCreationError("Enter a name."); return; }
+    setCreationTouched(true);
+    setCreationCharacterError(null);
+    const name = trimEntryName(entryName);
+    if (getEntryNameError(name)) {
+      toast.error(VALIDATION_TOAST_MESSAGE);
+      input.current?.focus();
+      return;
+    }
+    setCreationServerError(null);
     creatingRef.current = true;
     setCreating(true);
-    setCreationError(null);
     try {
-      const created = await invoke<string>(draft.kind === "file" ? "create_file" : "create_folder", { parent: draft.parent, name: entryName });
-      toast.success(draft.kind === "file" ? "File created" : "Folder created", entryName);
+      const created = await invoke<string>(draft.kind === "file" ? "create_file" : "create_folder", { parent: draft.parent, name });
+      toast.success(draft.kind === "file" ? "File created" : "Folder created", name);
       if (pending.current.has(draft.parent)) reload.current.add(draft.parent);
       else await load(draft.parent);
       setDraft(null);
       onCreationDone();
       if (draft.kind === "file") onOpenFile(created);
-    } catch (error) { setCreationError(error instanceof Error ? error.message : String(error)); }
+    } catch (error) {
+      setCreationServerError(getUserMessage(error, `Could not create the ${draft.kind}. Try again.`));
+    }
     finally { creatingRef.current = false; setCreating(false); }
   }
 
@@ -293,16 +363,28 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
 
   function renameField(entry: FileEntry) {
     if (rename?.path !== entry.path) return null;
-    return <form className="inline-create inline-rename" onSubmit={async (event) => {
+    return <form className="inline-create inline-rename" noValidate onSubmit={async (event) => {
       event.preventDefault();
       if (renamingRef.current) return;
       const tree = event.currentTarget.closest('[role="tree"]');
-      if (renameName === entry.name) { finishRename(tree, false); return; }
-      setRenameError("");
+      const name = trimEntryName(renameName);
+      if (name === entry.name) { finishRename(tree, false); return; }
+      setRenameTouched(true);
+      setRenameCharacterError(null);
+      if (getEntryNameError(name)) {
+        toast.error(VALIDATION_TOAST_MESSAGE);
+        renameInput.current?.focus();
+        return;
+      }
+      setRenameServerError(null);
       renamingRef.current = true;
       setRenaming(true);
       try {
-        if (await rename.submit(renameName, setRenameError)) finishRename(tree, true);
+        const changed = await rename.submit(name, (message) => {
+          setRenameServerError(getUserMessage(message, "Could not rename the item. Try again."));
+        });
+        if (changed) finishRename(tree, true);
+        else requestAnimationFrame(() => renameInput.current?.focus());
       } finally {
         renamingRef.current = false;
         setRenaming(false);
@@ -314,11 +396,25 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
         finishRename(event.currentTarget.closest('[role="tree"]'), false);
       }
     }}>
-      <input ref={renameInput} aria-label="New name" aria-invalid={!!renameError}
-        aria-describedby={renameError ? "inline-rename-error" : undefined}
-        value={renameName} onChange={(event) => { setRenameName(event.target.value); setRenameError(""); }}
-        required readOnly={renaming} autoComplete="off" spellCheck={false} />
-      {renameError && <p id="inline-rename-error" role="alert">{renameError}</p>}
+      <div className="inline-create-field">
+        <label className="inline-create-label" htmlFor={renameInputId}>Rename to</label>
+        <input ref={renameInput} id={renameInputId} placeholder="notes.txt" aria-invalid={!!renameError}
+          aria-describedby={renameError ? renameErrorId : renameHintId}
+          value={renameName} onChange={(event) => changeRenameName(event.target.value)}
+          onBlur={(event) => {
+            if (isContextMenuTarget(event.relatedTarget)) return;
+            handleRenameBlur();
+          }}
+          required readOnly={renaming} autoComplete="off" spellCheck={false} />
+        {renameError ? (
+          <p className="inline-create-error" id={renameErrorId} role="alert">
+            <HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" className="inline-create-error-icon" />
+            {renameError}
+          </p>
+        ) : (
+          <p className="inline-create-hint" id={renameHintId}>{ENTRY_NAME_HINT}</p>
+        )}
+      </div>
     </form>;
   }
 
@@ -351,19 +447,18 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
       // A folder that is re-read keeps its entries on screen, so the tree
       // never flickers back to the loading placeholder.
       children = cached.entries.length === 0
-        ? <FileTreeFile value={`${folderPath}${EMPTY_SUFFIX}`} name="Empty folder." disabled />
+        ? <FileTreeFile value={`${folderPath}${EMPTY_SUFFIX}`} name="No files in this folder." disabled />
         : cached.entries.map(renderEntry);
     } else if (cached?.error) {
       children = (
         <FileTreeFile
           value={`${folderPath}${RETRY_SUFFIX}`}
-          name="Couldn't load folder — select to retry"
-          title={cached.error}
+          name="Couldn't load folder. Select to retry."
         />
       );
     } else {
       children = (
-        <FileTreeFile value={`${folderPath}${LOADING_SUFFIX}`} name="Loading folder..." disabled />
+        <FileTreeFile value={`${folderPath}${LOADING_SUFFIX}`} name="Loading folder…" disabled />
       );
     }
     const changedFolder = !isRoot && changed.has(folderPath);
@@ -371,12 +466,25 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
       <FileTreeFolder key={folderPath} value={folderPath} name={folderName} content={renameField(entry)} title={changedFolder ? `${folderPath} — not committed yet` : folderPath} className={changedFolder ? "file-tree-row--changed" : undefined}
         onItemMenu={(position) => setMenu({ ...position, entry })}>
         {draft?.parent === folderPath && <FileTreeFile value={`${folderPath}::create`} name={`New ${draft.kind}`} content={
-          <form className="inline-create" onSubmit={(event) => { event.preventDefault(); void submitCreation(); }} onKeyDown={(event) => {
+          <form className="inline-create" noValidate onSubmit={(event) => { event.preventDefault(); void submitCreation(); }} onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === "Escape" && !creatingRef.current) { event.preventDefault(); setDraft(null); onCreationDone(); }
           }}>
-            <input ref={input} aria-label={`New ${draft.kind} name`} aria-invalid={!!creationError} aria-describedby={creationError ? "creation-error" : undefined} placeholder={draft.kind === "file" ? "File name" : "Folder name"} value={entryName} disabled={creating} onChange={(event) => setEntryName(event.target.value)} autoComplete="off" spellCheck={false} />
-            {creationError && <p id="creation-error" role="alert">{creationError}</p>}
+            <div className="inline-create-field">
+              <label className="inline-create-label" htmlFor={creationInputId}>{draft.kind === "file" ? "New file name" : "New folder name"}</label>
+              <input ref={input} id={creationInputId} placeholder={draft.kind === "file" ? "notes.txt" : "notes"} aria-invalid={!!creationError} aria-describedby={creationError ? creationErrorId : creationHintId} value={entryName} disabled={creating} onChange={(event) => changeEntryName(event.target.value)} onBlur={(event) => {
+                if (isContextMenuTarget(event.relatedTarget)) return;
+                handleCreationBlur();
+              }} autoComplete="off" spellCheck={false} />
+              {creationError ? (
+                <p className="inline-create-error" id={creationErrorId} role="alert">
+                  <HugeiconsIcon icon={AlertCircleIcon} size={16} aria-hidden="true" className="inline-create-error-icon" />
+                  {creationError}
+                </p>
+              ) : (
+                <p className="inline-create-hint" id={creationHintId}>{ENTRY_NAME_HINT}</p>
+              )}
+            </div>
           </form>
         } />}
         {children}
@@ -400,9 +508,11 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
       if (restoreFocus) menu?.opener.focus({ preventScroll: true });
       setMenu(null);
     }} changeEntry={changeEntry} onChanged={entriesChanged} onRename={(entry, submit) => {
-      setRename({ path: entry.path, submit });
+      setRename({ path: entry.path, name: entry.name, submit });
       setRenameName(entry.name);
-      setRenameError("");
+      setRenameTouched(false);
+      setRenameCharacterError(null);
+      setRenameServerError(null);
     }} />
   </>;
 }

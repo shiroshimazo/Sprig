@@ -1,19 +1,24 @@
 .context-menu {
+  --context-radius: 8px;
+  --context-pad: 3px;
+  --context-border: 1px;
   position: fixed;
   z-index: 110;
   width: max-content;
   min-width: min(222px, calc(100vw - 12px));
   max-width: calc(100vw - 12px);
   max-height: calc(100dvh - 12px);
-  padding: 5px;
+  padding: var(--context-pad);
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: var(--context-border) solid var(--border);
+  border-radius: var(--context-radius);
   background: var(--control);
   color: #f0f0f0;
-  font: 13px/1.4 "Segoe UI", sans-serif;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
   user-select: none;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 .context-menu button {
@@ -21,12 +26,15 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 9px;
+  min-height: 44px;
+  padding: 4px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: max(0px, calc(var(--context-radius) - var(--context-pad) - var(--context-border)));
   background: transparent;
   color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
   text-align: start;
   cursor: pointer;
 }
@@ -37,11 +45,12 @@
 }
 
 .context-menu button:focus-visible {
+  outline: 2px solid var(--text);
   outline-offset: -2px;
 }
 
 .context-menu button:disabled {
-  color: #858585;
+  color: var(--text-muted);
   cursor: default;
 }
 
@@ -52,12 +61,21 @@
   white-space: nowrap;
 }
 
-.context-menu-label:first-child { margin-inline-start: 22px; }
+.context-menu-label:first-child { margin-inline-start: 24px; }
 .context-menu svg { flex: none; }
-.context-menu-check { flex: 0 0 14px; text-align: center; }
+
+.context-menu-check {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
 
 .context-menu-shortcut {
-  color: #b4b4b4;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
   white-space: nowrap;
 }
 
@@ -66,11 +84,12 @@
 }
 
 .context-menu-arrow {
-  width: 0;
-  height: 0;
-  border-block: 4px solid transparent;
-  border-inline-start: 5px solid currentColor;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
 }
 
 .context-menu-separator { margin: 4px 2px; border-top: 1px solid var(--border); }
-.context-menu button.context-menu-danger { color: #fca5a5; }
+.context-menu button.context-menu-danger:not(:disabled) { color: #fca5a5; }

@@ -1,56 +1,116 @@
 .quick-open {
+  --quick-radius: 8px;
+  --quick-pad: 8px;
+  --quick-border: 1px;
   margin: min(12vh, 80px) auto auto;
-  padding: 8px;
-  border: 1px solid #414141;
-  border-radius: 4px;
+  padding: var(--quick-pad);
+  border: var(--quick-border) solid #414141;
+  border-radius: var(--quick-radius);
   background: var(--background);
   color: var(--text);
-  box-shadow: 0 8px 24px #000a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.quick-open.app-dialog {
+  height: min(360px, calc(100dvh - 32px));
 }
 
 .quick-open[open] { display: flex; flex-direction: column; }
 
-.quick-open::backdrop { background: #0006; }
+.quick-open::backdrop { background: #000a; }
 
 .quick-open-header {
   display: flex;
+  flex: none;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 4px;
 }
 
-.quick-open-header label { white-space: nowrap; }
+.quick-open-header h2 {
+  padding-inline-start: 4px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
 
-.quick-open-header input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid #666;
-  border-radius: 3px;
-  background: var(--control);
+.quick-open-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.quick-open-close:hover,
+.quick-open-close:focus-visible {
+  background: #303030;
   color: var(--text);
 }
 
-.quick-open-header input::placeholder { color: var(--text-muted); }
-
-.quick-open-header button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+.quick-open-field {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 0 4px;
 }
 
-.quick-open-header button:hover { background: #303030; }
+.quick-open-field label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.quick-open-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #666;
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: border-color 150ms ease-out;
+}
+
+.quick-open-field input::placeholder { color: var(--text-muted); opacity: 1; }
+
+.quick-open-field input:focus,
+.quick-open-field input:focus-visible {
+  border-color: var(--text);
+  outline: none;
+}
+
+.quick-open-field input[aria-invalid="true"] { border-color: #fca5a5; }
+
+.quick-open-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.quick-open-error svg { flex: none; }
 
 .quick-open ul {
+  flex: 1;
   min-height: 0;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -62,8 +122,9 @@
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr);
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   padding: 6px 8px;
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -76,5 +137,67 @@
   text-overflow: ellipsis;
 }
 
-.quick-open-path { color: var(--text-muted); }
-.quick-open p { padding: 8px; color: var(--text-muted); overflow-wrap: anywhere; }
+.quick-open-path {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.quick-open-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+}
+
+.quick-open-state p,
+.quick-open-status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.quick-open-state-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: #fca5a5;
+}
+
+.quick-open-state-error svg { flex: none; }
+
+.quick-open-status { padding: 8px; }
+
+.quick-open-state button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #666;
+  border-radius: 6px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.quick-open-state button:hover {
+  border-color: var(--text-muted);
+  background: #303030;
+  color: #fff;
+}
+
+.quick-open-note {
+  flex: none;
+  padding: 8px 8px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}

@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { ArrowLeft01Icon, ClipboardPasteIcon, Copy01Icon, Delete02Icon, LinkSquare01Icon, RedoIcon, RefreshIcon, SaveIcon, ScissorIcon, TextSelectIcon, UndoIcon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, ArrowRight01Icon, ClipboardPasteIcon, Copy01Icon, Delete02Icon, LinkSquare01Icon, RecordIcon, RedoIcon, RefreshIcon, SaveIcon, ScissorIcon, TextSelectIcon, Tick02Icon, UndoIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { isWindows } from "./lib/platform";
 import "./ContextMenu.css";
@@ -55,7 +55,7 @@ function styleNativeItem(item: NativeMenuItem): ContextMenuItem {
   const icon = menuIcons.get(item.name);
   return {
     ...item,
-    icon: icon && <HugeiconsIcon icon={icon} size={14} aria-hidden="true" />,
+    icon: icon && <HugeiconsIcon icon={icon} size={16} aria-hidden="true" focusable="false" />,
     separator: item.separator_before,
     children: item.children.map(styleNativeItem),
   };
@@ -279,11 +279,13 @@ function MenuRow({ item, index, submenu, select }: {
       onClick={(event) => select(event.currentTarget)}
     >
       {item.choice ? <span className="context-menu-check" aria-hidden="true">
-        {item.choice.checked && (item.choice.kind === "radio" ? "●" : "✓")}
+        {item.choice.checked && <HugeiconsIcon icon={item.choice.kind === "radio" ? RecordIcon : Tick02Icon} size={16} aria-hidden="true" focusable="false" />}
       </span> : item.icon}
       <span className="context-menu-label">{item.label}</span>
       {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
-      {hasChildren && <span className="context-menu-arrow" aria-hidden="true" />}
+      {hasChildren && <span className="context-menu-arrow" aria-hidden="true">
+        <HugeiconsIcon icon={ArrowRight01Icon} size={16} aria-hidden="true" focusable="false" />
+      </span>}
     </button>
   </>;
 }
