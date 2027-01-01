@@ -138,7 +138,7 @@
   height: 12px;
 }
 
-.composer .composer-mode:focus-within {
+.composer .composer-mode:has(select:focus-visible) {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
