@@ -19,7 +19,7 @@ const ACTION_FALLBACK: Record<Action, string> = {
   push: "Could not push commits. Try again.",
 };
 
-export function useSourceControl(path: string | null, active: boolean, onChanged?: () => void) {
+export function useSourceControl(path: string | null, active: boolean) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,9 +77,6 @@ export function useSourceControl(path: string | null, active: boolean, onChanged
         const result = await invoke<Snapshot>("git_snapshot", { path });
         if (request === generation.current) setData(result);
       }
-      // The files changed their commit state, so the file tree has to be
-      // marked again.
-      onChanged?.();
     } catch (error) {
       if (request === generation.current) setError(getUserMessage(error, ACTION_FALLBACK[action]));
     } finally {

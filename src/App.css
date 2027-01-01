@@ -262,7 +262,6 @@ p {
 }
 
 .toolbar .file-actions { gap: 6px; }
-.toolbar .panel-actions { gap: 4px; }
 
 .toolbar-leading,
 .toolbar-main {
@@ -300,16 +299,11 @@ p {
   margin-block-start: 0;
 }
 
-.toolbar--windows .toolbar-leading > .panel-actions {
-  margin-inline-start: auto;
-}
-
 .toolbar--windows .toolbar-main {
   padding-inline-end: 8px;
 }
 
-.toolbar .file-actions > button,
-.toolbar .panel-actions > button {
+.toolbar .file-actions > button {
   min-width: 25px;
   min-height: 25px;
   padding: 2px;
@@ -376,12 +370,17 @@ p {
   min-width: 16px;
 }
 
-.file-actions,
-.panel-actions {
+.file-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.panel-actions {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 4px;
 }
 
 .file-actions button,
@@ -401,6 +400,8 @@ p {
 }
 
 .panel-actions button {
+  border: 0;
+  padding: 0;
   color: var(--text);
   cursor: pointer;
 }
@@ -409,7 +410,12 @@ p {
   color: var(--text-muted);
 }
 
-.panel-actions button:hover {
+.panel-actions button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.panel-actions button:enabled:hover {
   color: #fff;
 }
 
@@ -453,6 +459,7 @@ p {
 
 .workspace {
   --workspace-header-height: 45px;
+  padding: 0 8px 8px;
   display: grid;
   min-height: 0;
 }
@@ -725,8 +732,20 @@ p {
 .image-view-toggle:hover:not(:disabled) { background: #232323; color: #fff; }
 .image-view-toggle:disabled { color: var(--text-muted); cursor: default; }
 
+.workbench,
+.right-panel {
+  border: 1px solid #0F0F0F;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.right-panel {
+  margin-left: 8px;
+}
+
 .workbench {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -1257,7 +1276,6 @@ body.terminal-dragging * {
   .file-tree-row { height: 44px; min-height: 44px; }
   .window-controls { padding-right: 0; }
   .toolbar .file-actions > button,
-  .toolbar .panel-actions > button,
   .file-actions button,
   .panel-actions button {
     min-width: 44px;

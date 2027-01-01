@@ -8,22 +8,21 @@ import type { DetachedWindowMessage } from "./terminalRelay";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, ArrowUpRightIcon, CommandLineIcon, File01Icon, Folder01Icon, FolderOpenIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowUpRightIcon, CommandLineIcon, File01Icon, Folder01Icon, FolderOpenIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, LayoutAlignLeftIcon, LayoutAlignRightIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
 import { beyondDragThreshold, isOutsideWindow, type WindowBounds } from "./terminalDrag";
 import ResizeHandle from "./ResizeHandle";
-import FolderTree from "./FolderTree";
+import CreateEntry from "./CreateEntry";
 import FileTypeIcon from "./FileTypeIcon";
 import ImagePreview from "./ImagePreview";
 import { imageMediaType } from "./imageFormats";
 import TerminalPanel from "./TerminalPanel";
 import type { TerminalPanelHandle } from "./TerminalPanel";
 import { SourceControl, CommitHistory, useSourceControl } from "./SourceControl";
-import { useGitStatus } from "./gitStatus";
 import WindowControls from "./WindowControls";
 import { isWindows } from "./lib/platform";
 import TerminalTabIcon from "./TerminalTabIcon";
 import type { TerminalIconId } from "./terminalIcons";
-import { fileName, isInsideFolder, normalizePath } from "./filePaths";
+import { fileName, normalizePath } from "./filePaths";
 import QuickOpen from "./QuickOpen";
 import { getUserMessage } from "./UserMessage";
 import { toast } from "./components/ui/toast-stack";
@@ -42,9 +41,10 @@ function CursorPosition({ ref }: { ref: Ref<(position: Position) => void> }) {
 
 function App() {
   const windows = isWindows();
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [leftPanel, setLeftPanel] = useState<"blank" | "source" | "file" | "folder" | null>("blank");
+  const sidebarVisible = leftPanel !== null;
   const [terminalVisible, setTerminalVisible] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(22);
+  const [sidebarWidth, setSidebarWidth] = useState(15);
   const [terminalHeight, setTerminalHeight] = useState(28);
   const [filePath, setFilePath] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -55,16 +55,10 @@ function App() {
   // The last open folder is restored on startup and saved whenever it
   // changes, so the folder survives closing the app or shutting down the PC.
   const [workspaceReady, setWorkspaceReady] = useState(false);
-  const [creation, setCreation] = useState<{ kind: "file" | "folder" } | null>(null);
-  const [sidebarMode, setSidebarMode] = useState<"files" | "source">("files");
-  const [treeRefresh, setTreeRefresh] = useState(0);
-  // Bumped whenever something changes on disk, so the file tree can mark the
-  // files that are not committed yet again.
-  const [gitRevision, setGitRevision] = useState(0);
-  const bumpGitStatus = useCallback(() => setGitRevision((revision) => revision + 1), []);
-  const sourceControl = useSourceControl(folderPath, sidebarMode === "source", bumpGitStatus);
+  const creation = leftPanel === "file" || leftPanel === "folder" ? leftPanel : null;
+  const sourceVisible = leftPanel === "source";
+  const sourceControl = useSourceControl(folderPath, sourceVisible);
   const { refresh: refreshSourceControl } = sourceControl;
-  const changedPaths = useGitStatus(folderPath, gitRevision, sidebarMode === "files");
   const nextTerminalNumber = useRef(2);
   const [terminals, setTerminals] = useState<TerminalTab[]>(() => [{ id: crypto.randomUUID(), name: "Terminal 1", cwd: null }]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(() => terminals[0].id);
@@ -245,7 +239,6 @@ function App() {
         if (cancelled || !folder) return;
         setFolderPath(folder);
         setTerminals((current) => current.map((tab) => tab.detached || tab.prompt ? tab : { ...tab, cwd: folder }));
-        setSidebarVisible(true);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -295,18 +288,16 @@ function App() {
   const [fileError, setFileError] = useState<string | null>(null);
   const readRequest = useRef(0);
   const saving = useRef(false);
-  const changingEntry = useRef(false);
-  const [entryChangePending, setEntryChangePending] = useState(false);
   const [savePending, setSavePending] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [invalidated, setInvalidated] = useState<{ paths: string[] } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [promptPath, setPromptPath] = useState<string | null>(null);
   const prompt = useRef<HTMLDialogElement>(null);
   const answer = useRef<((choice: "save" | "discard" | "cancel") => void) | null>(null);
   const guarding = useRef(false);
 
   const showQuickOpen = useCallback(() => {
-    if (!folderPath || !isTauri() || dialogActive.current || guarding.current || changingEntry.current
+    if (!folderPath || !isTauri() || dialogActive.current || guarding.current
       || document.querySelector("dialog:modal")) return;
     setFileMenuOpen(false);
     setQuickOpenVisible(true);
@@ -315,7 +306,7 @@ function App() {
   const saveFile = useCallback(async (requestedPath?: string) => {
     const path = requestedPath ?? activePath.current;
     const document = path ? documents.current.get(path) : undefined;
-    if (!path || !document || saving.current || changingEntry.current) return false;
+    if (!path || !document || saving.current) return false;
     const content = document.current;
     const expectedContent = document.saved;
     saving.current = true;
@@ -325,8 +316,6 @@ function App() {
       await invoke("save_file", { path, content, expectedContent });
       document.saved = content;
       if (activePath.current === path) setFileContent(content);
-      // The file changed on disk, so it is not committed yet.
-      bumpGitStatus();
       if (document.current === content) toast.success("File saved", fileName(path));
       return document.current === content;
     } catch (error) {
@@ -336,7 +325,7 @@ function App() {
       saving.current = false;
       setSavePending(false);
     }
-  }, [bumpGitStatus]);
+  }, []);
 
   useEffect(() => {
     const dialog = prompt.current;
@@ -364,7 +353,7 @@ function App() {
   }
 
   const confirmLeaving = useCallback(async (paths: string[]) => {
-    if (guarding.current || saving.current || changingEntry.current) return false;
+    if (guarding.current || saving.current) return false;
     guarding.current = true;
     try {
       for (const path of paths) {
@@ -420,13 +409,11 @@ function App() {
       // In xterm, Ctrl+R belongs to the shell's history search.
       if (event.target instanceof Element && event.target.closest(".xterm")) return;
       if (event.repeat || !folderPath) return;
-      bumpGitStatus();
-      if (sidebarMode === "source") void refreshSourceControl();
-      else setTreeRefresh((revision) => revision + 1);
+      if (sourceVisible) void refreshSourceControl();
     };
     window.addEventListener("keydown", handleRefresh, true);
     return () => window.removeEventListener("keydown", handleRefresh, true);
-  }, [folderPath, sidebarMode, bumpGitStatus, refreshSourceControl]);
+  }, [folderPath, sourceVisible, refreshSourceControl]);
 
   useEffect(() => {
     const handleSave = (event: KeyboardEvent) => {
@@ -472,7 +459,7 @@ function App() {
   const fileTabId = (path: string) => `file-tab-${encodeURIComponent(path)}`;
 
   async function openFile(path: string) {
-    if (changingEntry.current) return;
+    if (sourceVisible) setLeftPanel("blank");
     const normalized = normalizePath(path);
     const existing = openTabs.find((tab) => normalizePath(tab) === normalized);
     if (!existing) setOpenTabs((tabs) => tabs.includes(path) ? tabs : [...tabs, path]);
@@ -534,44 +521,9 @@ function App() {
     }
   }
 
-  async function changeTreeEntry(path: string, operation: () => Promise<boolean>) {
-    const affected = (file: string) => isInsideFolder(path, file);
-    if (saving.current) throw new Error("Wait for the current save to finish.");
-    if (!await confirmLeaving([...documents.current.keys()].filter(affected))) return null;
-
-    changingEntry.current = true;
-    setEntryChangePending(true);
-    try {
-      const changed = await operation();
-      if (!changed) return false;
-      const invalid = [...documents.current.keys()].filter(affected);
-      for (const file of invalid) documents.current.delete(file);
-      if (invalid.length) setInvalidated({ paths: invalid });
-      if (loadingPath && affected(loadingPath)) {
-        readRequest.current++;
-        setLoadingPath(null);
-      }
-      const remaining = openTabs.filter((file) => !affected(file));
-      if (remaining.length !== openTabs.length) setOpenTabs(remaining);
-      if (activePath.current && affected(activePath.current)) {
-        activePath.current = null;
-        setFilePath(null);
-        setFileContent("");
-        setFileError(null);
-        if (remaining[0]) await activateFile(remaining[0]);
-      }
-      return true;
-    } finally {
-      changingEntry.current = false;
-      setEntryChangePending(false);
-    }
-  }
-
   function startCreation(kind: "file" | "folder") {
     if (!folderPath) return;
-    setSidebarMode("files");
-    setSidebarVisible(true);
-    setCreation({ kind });
+    setLeftPanel(kind);
   }
 
   async function selectPath(directory: boolean) {
@@ -594,8 +546,8 @@ function App() {
         if (directory) {
           if (!await confirmLeaving([...documents.current.keys()])) return;
           setFolderPath(selected);
+          if (creation) setLeftPanel("blank");
           setTerminals((current) => current.map((tab) => tab.detached || tab.prompt ? tab : { ...tab, cwd: selected }));
-          setSidebarVisible(true);
         } else {
           void openFile(selected);
         }
@@ -607,20 +559,6 @@ function App() {
       setDialogPending(false);
     }
   }
-  const sidebarToggle = (
-    <button
-      aria-label={sidebarVisible ? "Hide sidebar" : "Show sidebar"}
-      title={sidebarVisible ? "Hide sidebar" : "Show sidebar"}
-      aria-controls="files-panel"
-      aria-expanded={sidebarVisible}
-      onClick={() => setSidebarVisible(!sidebarVisible)}
-    >
-      <HugeiconsIcon icon={SidebarLeftIcon} size={16} aria-hidden="true" focusable="false" />
-    </button>
-  );
-
-
-
   return (
     <div className="ide">
       <h1 className="sr-only">Sprig</h1>
@@ -648,7 +586,6 @@ function App() {
       )}
       <header
         className={windows ? "toolbar toolbar--windows" : "toolbar"}
-        style={windows && sidebarVisible ? { gridTemplateColumns: `${sidebarWidth}% minmax(0, 1fr)` } : undefined}
       >
         <div className="toolbar-leading">
           <WindowControls />
@@ -693,9 +630,9 @@ function App() {
                   <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
                   Quick Open
                 </button>
-                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setSidebarVisible(true); setSidebarMode(sidebarMode === "files" ? "source" : "files"); }}>
-                  <HugeiconsIcon icon={sidebarMode === "files" ? GitBranchIcon : File01Icon} size={16} aria-hidden="true" focusable="false" />
-                  {sidebarMode === "files" ? "Source Control" : "Files"}
+                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setLeftPanel(sourceVisible ? "blank" : "source"); }}>
+                  <HugeiconsIcon icon={GitBranchIcon} size={16} aria-hidden="true" focusable="false" />
+                  {sourceVisible ? "Show Editor" : "Source Control"}
                 </button>
                 <button role="menuitem" onClick={() => { setFileMenuOpen(false); setTerminalVisible(!terminalVisible); }}>
                   <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
@@ -713,7 +650,6 @@ function App() {
             )}
             {dialogPending && <span className="toolbar-note" role="status">Dialog open…</span>}
           </div>
-          {windows && <div className="panel-actions">{sidebarToggle}</div>}
         </div>
         <div className="toolbar-main">
           <div
@@ -722,7 +658,6 @@ function App() {
             aria-hidden="true"
             onDoubleClick={() => { if (isTauri()) void getCurrentWindow().toggleMaximize().catch(() => {}); }}
           />
-          {!windows && <div className="panel-actions">{sidebarToggle}</div>}
         </div>
       </header>
 
@@ -732,24 +667,34 @@ function App() {
           <button type="button" onClick={() => setDialogError(null)}>Dismiss</button>
         </div>
       )}
-      <div className="workspace" style={{ gridTemplateColumns: sidebarVisible ? `${sidebarWidth}% 4px minmax(0, 1fr)` : "minmax(0, 1fr)" }}>
-        <aside id="files-panel" className="sidebar" hidden={!sidebarVisible} aria-labelledby="files-heading">
-          <h2 id="files-heading" className="sr-only">{sidebarMode === "files" ? "Files" : "Source Control"}</h2>
+      <div className="workspace" style={{ gridTemplateColumns: sidebarVisible ? `${sidebarWidth}% 8px minmax(0, 1fr) 21%` : "minmax(0, 1fr) 21%" }}>
+        <aside id="left-panel" className="sidebar" hidden={!sidebarVisible} aria-label="Left sidebar">
           <div className="sidebar-content">
-            {sidebarMode === "source" ? <SourceControl control={sourceControl} path={folderPath} /> : folderPath ? <FolderTree key={folderPath} path={folderPath} activePath={filePath} onOpenFile={openFile} changeEntry={changeTreeEntry} creation={creation} onCreationDone={() => { setCreation(null); bumpGitStatus(); }} changedPaths={changedPaths} refreshToken={treeRefresh} onFilesChanged={bumpGitStatus} /> : (
-              <div className="sidebar-empty">
-                <p>No folder open.</p>
-                <p>Choose a folder to browse files and start editing.</p>
-                <button type="button" className="sidebar-empty-action" disabled={dialogPending} onClick={() => void selectPath(true)}>Open folder</button>
-              </div>
+            {creation && folderPath && (
+              <CreateEntry key={creation} parent={folderPath} kind={creation} onOpenFile={openFile} onCreationDone={() => setLeftPanel("blank")} />
             )}
+            {sourceVisible && <SourceControl control={sourceControl} path={folderPath} />}
           </div>
         </aside>
-        {sidebarVisible && <ResizeHandle panel="files-panel" label="Resize sidebar" orientation="vertical" value={sidebarWidth} onResize={setSidebarWidth} />}
+        {sidebarVisible && <ResizeHandle panel="left-panel" label="Resize left sidebar" orientation="vertical" value={sidebarWidth} onResize={setSidebarWidth} />}
 
-        <main className="workbench" style={{ gridTemplateRows: terminalVisible ? `minmax(0, 1fr) 4px ${terminalHeight}%` : "minmax(0, 1fr)" }}>
-          {sidebarMode === "source" && <CommitHistory control={sourceControl} />}
-          <section id="editor-pane" className="editor" inert={entryChangePending} style={sidebarMode === "source" ? { display: "none" } : undefined} role="tabpanel" aria-labelledby={filePath ? fileTabId(filePath) : "editor-heading"}>
+        <main className="workbench" style={{ gridTemplateRows: terminalVisible ? `auto minmax(0, 1fr) 4px ${terminalHeight}%` : "auto minmax(0, 1fr)" }}>
+          <div className="panel-actions">
+            <button
+              aria-label={sidebarVisible ? "Collapse left sidebar" : "Expand left sidebar"}
+              title={sidebarVisible ? "Collapse left sidebar" : "Expand left sidebar"}
+              aria-controls="left-panel"
+              aria-expanded={sidebarVisible}
+              onClick={() => setLeftPanel(sidebarVisible ? null : "blank")}
+            >
+              <HugeiconsIcon icon={sidebarVisible ? LayoutAlignRightIcon : LayoutAlignLeftIcon} size={18} aria-hidden="true" />
+            </button>
+            <button disabled aria-label="Collapse right sidebar" aria-controls="right-panel" aria-expanded="true">
+              <HugeiconsIcon icon={LayoutAlignLeftIcon} size={18} aria-hidden="true" />
+            </button>
+          </div>
+          {sourceVisible && <CommitHistory control={sourceControl} />}
+          <section id="editor-pane" className="editor" style={sourceVisible ? { display: "none" } : undefined} role="tabpanel" aria-labelledby={filePath ? fileTabId(filePath) : "editor-heading"}>
             <h2 className="sr-only" id="editor-heading">Editor</h2>
             {openTabs.length > 0 && (
               <div className="panel-header">
@@ -929,6 +874,7 @@ function App() {
             </div>
           </section>
         </main>
+        <aside id="right-panel" className="sidebar right-panel" aria-label="Right sidebar" />
       </div>
     </div>
   );

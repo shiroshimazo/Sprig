@@ -3,10 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AlertCircleIcon, ClipboardPasteIcon, Copy01Icon, CopyPlusIcon, Delete02Icon, Edit01Icon, FolderOpenIcon, LinkSquare01Icon, ScissorIcon } from "@hugeicons/core-free-icons";
 import { ContextMenuPopup, type ContextMenuItem } from "./ContextMenu";
-import type { FileEntry } from "./FolderTree";
 import { fileName, isInsideFolder, stripVerbatimPrefix } from "./filePaths";
 import { getUserMessage } from "./UserMessage";
 import { toast } from "./components/ui/toast-stack";
+
+type FileEntry = {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  isSymlink: boolean;
+};
 
 export type FileTreeMenuTarget = { entry: FileEntry; x: number; y: number; opener: HTMLButtonElement };
 export type ChangeTreeEntry = (path: string, operation: () => Promise<boolean>) => Promise<boolean | null>;

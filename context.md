@@ -17,7 +17,7 @@
 
 ## Business rules
 
-- Local desktop IDE: folder tree, file tabs, CodeMirror editor, xterm terminal, Git source control, browser window, and Codex prompt composer.
+- Local desktop IDE: Quick Open, file tabs, CodeMirror editor, xterm terminal, Git source control, browser window, and Codex prompt composer.
 - All file actions stay inside the open workspace folder.
 - File names, commit messages, prompts, browser addresses, and search queries are validated on the client and in the Rust backend.
 - Never store or log secrets; never run `git add` or `git commit` from the assistant.
