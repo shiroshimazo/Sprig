@@ -70,7 +70,6 @@ pub fn run() {
             context_menu::register_context_menu,
             #[cfg(windows)]
             context_menu::complete_context_menu,
-            prompt::codex_models,
             prompt::dictate,
             git::git_branches,
             git::git_snapshot,

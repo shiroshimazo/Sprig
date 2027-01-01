@@ -1,3 +1,4 @@
+import Composer, { type Prompt } from "./Composer";
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -23,7 +24,6 @@ import { isWindows } from "./lib/platform";
 import TerminalTabIcon from "./TerminalTabIcon";
 import type { TerminalIconId } from "./terminalIcons";
 import { fileName, isInsideFolder, normalizePath } from "./filePaths";
-import PromptInput, { type Prompt } from "./PromptInput";
 import QuickOpen from "./QuickOpen";
 import { toast } from "./components/ui/toast-stack";
 
@@ -42,7 +42,7 @@ function CursorPosition({ ref }: { ref: Ref<(position: Position) => void> }) {
 function App() {
   const windows = isWindows();
   const [sidebarVisible, setSidebarVisible] = useState(true);
-  const [terminalVisible, setTerminalVisible] = useState(false);
+  const [terminalVisible, setTerminalVisible] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(22);
   const [terminalHeight, setTerminalHeight] = useState(28);
   const [filePath, setFilePath] = useState<string | null>(null);
@@ -142,10 +142,6 @@ function App() {
     setTerminals((current) => [...current, tab]);
     setActiveTerminalId(tab.id);
   }, [folderPath]);
-  const branchChanged = useCallback(() => {
-    bumpGitStatus();
-    setTreeRefresh(revision => revision + 1);
-  }, [bumpGitStatus]);
   const sendPrompt = (prompt: Prompt) => new Promise<boolean>(onStart => {
     const tab: TerminalTab = { id: crypto.randomUUID(), name: "Codex", icon: "codex", cwd: folderPath, prompt, onStart };
     setTerminals(current => [...current, tab]);
@@ -624,6 +620,8 @@ function App() {
     </button>
   );
 
+
+
   return (
     <div className="ide">
       {quickOpenVisible && folderPath && <QuickOpen
@@ -701,7 +699,7 @@ function App() {
                 </button>
               </div>
             )}
-            {dialogPending && <span className="toolbar-note" role="status">Dialog open…</span>}
+            {dialogPending && <span className="toolbar-note" role="status">Dialog openâ€¦</span>}
           </div>
           {windows && <div className="panel-actions">{sidebarToggle}</div>}
         </div>
@@ -848,10 +846,9 @@ function App() {
                 {previewType && <ImagePreview key={filePath} path={filePath} mediaType={previewType} source={previewType === "image/svg+xml" ? documents.current.get(filePath)?.current : undefined} />}
               </>
             )}
-            <div className="editor-empty" hidden={!!filePath}>
-              {workspaceReady && <PromptInput folder={folderPath} chooseFolder={() => void selectPath(true)}
-                onSwitch={branchChanged} onSend={sendPrompt} />}
-            </div>
+            {workspaceReady && <div className="composer-main" hidden={!!filePath}>
+              <Composer folder={folderPath} chooseFolder={() => void selectPath(true)} onSend={sendPrompt} />
+            </div>}
           </section>
 
           {terminalVisible && <ResizeHandle panel="terminal-panel" label="Resize terminal" orientation="horizontal" value={terminalHeight} onResize={setTerminalHeight} />}
@@ -870,7 +867,7 @@ function App() {
                         aria-controls={`terminal-pane-${tab.id}`}
                         tabIndex={selected ? 0 : -1}
                         className="terminal-tab-select"
-                        title={`${tab.cwd ?? tab.name} — drag the tab outside the window to move it into its own window`}
+                        title={`${tab.cwd ?? tab.name} â€” drag the tab outside the window to move it into its own window`}
                         onPointerDown={(event) => startTerminalDrag(event, tab)}
                         onPointerMove={moveTerminalDrag}
                         onPointerUp={(event) => endTerminalDrag(event, true)}

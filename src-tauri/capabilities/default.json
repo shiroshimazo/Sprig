@@ -16,7 +16,6 @@
     "dialog:allow-open",
     "dialog:allow-message",
     "allow-dictate",
-    "allow-codex-models",
     "allow-git-branches",
     "allow-register-context-menu",
     "allow-complete-context-menu",

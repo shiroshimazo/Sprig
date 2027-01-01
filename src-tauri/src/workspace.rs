@@ -17,6 +17,36 @@ pub struct WorkspaceState {
     pub folder: Option<PathBuf>,
 }
 
+/// Windows `canonicalize` returns verbatim `\\?\` paths, which CMD and
+/// PowerShell don't support as a working directory. Strip the prefix.
+fn un_verbatim(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.as_os_str().to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
+}
+
+pub fn working_folder(app: &tauri::AppHandle, path: PathBuf) -> Result<PathBuf, String> {
+    let scope = app.fs_scope();
+    if !scope.is_allowed(&path) {
+        return Err("Select the working folder through Open Folder first.".into());
+    }
+    let resolved = path
+        .canonicalize()
+        .map_err(|e| format!("Cannot access working folder: {e}"))?;
+    if !resolved.is_dir() || !scope.is_allowed(&resolved) {
+        return Err("Working folder is unavailable or outside the selected scope.".into());
+    }
+    Ok(un_verbatim(&resolved))
+}
+
 fn state_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let folder = app
         .path()

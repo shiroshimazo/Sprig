@@ -10,8 +10,8 @@ use std::{
     time::Duration,
 };
 use tauri::{Listener, Manager, ipc::Channel};
-use tauri_plugin_fs::FsExt;
-use std::path::{Path, PathBuf};
+use crate::workspace::working_folder;
+use std::path::PathBuf;
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
@@ -112,22 +112,6 @@ fn forward_output(
     batch.lock().unwrap().flush(output);
 }
 
-/// Windows `canonicalize` returns verbatim `\\?\` paths, which CMD and
-/// PowerShell don't support as a working directory. Strip the prefix.
-fn un_verbatim(path: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let text = path.as_os_str().to_string_lossy();
-        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-            return PathBuf::from(format!(r"\\{rest}"));
-        }
-        if let Some(rest) = text.strip_prefix(r"\\?\") {
-            return PathBuf::from(rest);
-        }
-    }
-    path.to_path_buf()
-}
-
 fn size(cols: u16, rows: u16) -> Result<PtySize, String> {
     if cols == 0 || rows == 0 || cols > 1000 || rows > 1000 {
         return Err("Invalid terminal size.".into());
@@ -190,17 +174,7 @@ pub async fn terminal_start(
             command
         };
         if let Some(path) = cwd {
-            let scope = app.fs_scope();
-            if !scope.is_allowed(&path) {
-                return Err("Select the working folder through Open Folder first.".into());
-            }
-            let resolved = path
-                .canonicalize()
-                .map_err(|e| format!("Cannot access working folder: {e}"))?;
-            if !resolved.is_dir() || !scope.is_allowed(&resolved) {
-                return Err("Working folder is unavailable or outside the selected scope.".into());
-            }
-            command.cwd(un_verbatim(&resolved));
+            command.cwd(working_folder(&app, path)?);
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
@@ -350,18 +324,7 @@ pub async fn terminal_open_external(app: tauri::AppHandle, tabs: Vec<ExternalTab
         let mut resolved: Vec<(String, Option<PathBuf>)> = Vec::with_capacity(tabs.len());
         for tab in tabs {
             let name = sanitize_external_title(&tab.name);
-            let dir = match tab.path {
-                Some(path) => {
-                    let scope = app.fs_scope();
-                    if !scope.is_allowed(&path) { return Err("Open the working folder first.".into()); }
-                    let resolved = path.canonicalize().map_err(|e| e.to_string())?;
-                    if !resolved.is_dir() || !scope.is_allowed(&resolved) {
-                        return Err("Working folder is unavailable or outside the selected scope.".into());
-                    }
-                    Some(un_verbatim(&resolved))
-                }
-                None => None,
-            };
+            let dir = tab.path.map(|path| working_folder(&app, path)).transpose()?;
             resolved.push((name, dir));
         }
         #[cfg(windows)]

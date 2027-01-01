@@ -8,7 +8,7 @@ import { createTerminalSnapshot } from "./terminalSnapshot";
 import { DETACHED_LABEL, TerminalRelay } from "./terminalRelay";
 import type { TerminalEvent, OwnerEnvelope, OwnerMessage, ViewMessage } from "./terminalRelay";
 import type { TerminalIconId } from "./terminalIcons";
-import type { Prompt } from "./PromptInput";
+import type { Prompt } from "./Composer";
 
 export type TerminalPanelHandle = { popOut: () => void };
 
@@ -165,7 +165,10 @@ export default function TerminalPanel({ cwd, name, prompt, onStart, onDetachedCh
           if (!disposed) { onStart?.(false); view.report(error); }
         });
       });
-    } else terminal.writeln("Open the desktop app to start a local shell.");
+    } else {
+      onStart?.(false);
+      terminal.writeln("Open the desktop app to start a local shell.");
+    }
     return () => {
       disposed = true; connected = false; clearTimeout(timeout);
       sessionReady.current(undefined);

@@ -13,7 +13,7 @@ const cell = (mode = "default", value = 0, inverse = false) => ({
 test("terminal padding follows the common screen edge background and resets for the shell", () => {
   assert.equal(terminalBackground([cell("rgb", 0x181818), cell("rgb", 0x181818), cell("rgb", 0x303030), cell()], theme), "#181818");
   assert.equal(terminalBackground([cell(), cell(), cell(), cell()], theme), "#131314");
-  assert.equal(terminalBackground([undefined]), "#131314");
+  assert.equal(terminalBackground([undefined]), "#000000");
 });
 
 test("terminal padding resolves ANSI colors, grayscale, true color, and inverse backgrounds", () => {

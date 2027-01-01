@@ -1,43 +1,20 @@
 use portable_pty::CommandBuilder;
 use serde::Deserialize;
-use std::{env, path::PathBuf};
+#[cfg(windows)]
+use std::env;
 
 #[derive(Deserialize)]
 pub struct Prompt {
     text: String,
-    model: String,
     permission: Permission,
 }
 
 #[derive(Deserialize)]
 enum Permission {
+    Auto,
     Supervised,
     Edits,
-    Auto,
-    Full,
-}
-
-#[tauri::command]
-pub fn codex_models() -> Vec<String> {
-    let Some(home) = env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|home| home.join(".codex")))
-    else {
-        return vec![];
-    };
-    let Ok(bytes) = std::fs::read(home.join("models_cache.json")) else {
-        return vec![];
-    };
-    let Ok(cache) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-        return vec![];
-    };
-    cache["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|model| model["visibility"] == "list")
-        .filter_map(|model| model["slug"].as_str().map(str::to_owned))
-        .collect()
+    Bypass,
 }
 
 #[cfg(windows)]
@@ -80,14 +57,11 @@ impl Prompt {
         if self.text.trim().is_empty() || self.text.contains('\0') {
             return Err("Enter a valid prompt.".into());
         }
-        if !self.model.is_empty() {
-            command.args(["--model", &self.model]);
-        }
         match self.permission {
+            Permission::Auto => command.arg("--approve-for-me"),
+            Permission::Bypass => command.args(["-s", "danger-full-access", "-a", "never"]),
             Permission::Supervised => command.args(["-s", "read-only", "-a", "on-request"]),
             Permission::Edits => command.args(["-s", "workspace-write", "-a", "on-request"]),
-            Permission::Auto => command.arg("--approve-for-me"),
-            Permission::Full => command.args(["-s", "danger-full-access", "-a", "never"]),
         }
         command.args(["--", &self.text]);
         Ok(())
@@ -140,7 +114,6 @@ fn prompt_is_one_literal_argument() {
     let text = "--approve-for-me\n$(echo test) & \"quoted\"";
     Prompt {
         text: text.into(),
-        model: String::new(),
         permission: Permission::Supervised,
     }
     .configure(&mut command)
@@ -154,4 +127,18 @@ fn prompt_is_one_literal_argument() {
         args,
         ["codex", "-s", "read-only", "-a", "on-request", "--", text]
     );
+}
+
+#[test]
+fn composer_permissions_select_expected_flags() {
+    for (permission, flags) in [
+        (Permission::Auto, &["--approve-for-me"][..]),
+        (Permission::Edits, &["-s", "workspace-write", "-a", "on-request"]),
+        (Permission::Bypass, &["-s", "danger-full-access", "-a", "never"]),
+    ] {
+        let mut command = CommandBuilder::new("codex");
+        Prompt { text: "test".into(), permission }.configure(&mut command).unwrap();
+        let args = command.get_argv();
+        assert_eq!(&args[1..args.len() - 2], flags);
+    }
 }

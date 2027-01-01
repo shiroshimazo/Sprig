@@ -1,5 +1,5 @@
 :root {
-  --background: #131314;
+  --background: #000000;
   --control: #191919;
   --border: #262626;
   --text: #e5e5e5;
@@ -718,89 +718,6 @@ p {
   color: var(--text-muted);
 }
 
-.editor-empty:not([hidden]) {
-  display: flex;
-  flex: 1;
-  padding: 24px;
-  container-type: inline-size;
-}
-
-.prompt {
-  width: min(100%, 736px);
-  min-width: 0;
-  margin: auto;
-  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
-  color: var(--text-muted);
-}
-
-.prompt-box {
-  padding: 15px 8px 8px;
-  border: 1px solid #282828;
-  border-radius: 17px;
-  background: #0e0e0e;
-  box-shadow: inset 0 1px #ffffff04;
-}
-
-.prompt-box:focus-within { border-color: #363636; }
-
-.prompt textarea {
-  display: block;
-  field-sizing: content;
-  width: 100%;
-  min-height: 48px;
-  max-height: 24vh;
-  margin-bottom: 7px;
-  padding: 1px 8px;
-  color: var(--text);
-  background: transparent;
-  resize: none;
-  border: none;
-  outline: none;
-}
-
-.prompt textarea::placeholder { color: var(--text-muted); }
-.prompt-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.prompt :is(label, button) {
-  display: inline-flex;
-  position: relative;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.prompt :is(span, .prompt-files button) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prompt :is(svg, img) { flex-shrink: 0; }
-.prompt :is(label, button:enabled):hover { color: white; background: #242424; }
-.prompt :is(label:focus-within, button:focus-visible) { outline: 1px solid var(--text-muted); }
-.prompt select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.prompt option { background: #191919; color: var(--text); }
-.prompt .prompt-attach { margin-right: auto; padding: 0 6px; }
-.prompt .prompt-model { color: #c1c1c1; font-weight: 600; max-width: 55%; }
-.prompt .prompt-send { width: 32px; border-radius: 50%; color: #111; background: #eee; }
-.prompt .prompt-send:enabled:hover { background: white; color: #111; }
-.prompt .prompt-send:disabled { background: #282828; color: #aaa; cursor: default; }
-.prompt-meta { padding: 4px 7px 0; font-size: 13px; }
-.prompt-meta button { margin-right: auto; max-width: 45%; }
-.prompt-meta label { max-width: 50%; }
-.prompt-files { margin: 0 6px 10px; max-height: 88px; overflow: auto; }
-.prompt-files button { display: block; background: #202020; min-height: 26px; font-size: 12px; }
-.prompt p { margin: 4px 14px; overflow-wrap: anywhere; }
-.prompt [role="alert"] { color: #fda4af; }
-@container (max-width: 420px) {
-  .prompt-meta button { max-width: 100%; }
-  .prompt-row { gap: 2px; }
-  .prompt .prompt-model { max-width: calc(100% - 104px); }
-}
-
 .terminal {
   background: var(--background);
 }
@@ -1220,8 +1137,121 @@ body.terminal-dragging * {
   .terminal-empty {
     padding: 10px;
   }
+}
 
-  .editor-empty {
-    padding: 16px;
+.composer-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 680px);
+  place-content: safe center;
+  padding: 20px;
+}
+
+.composer {
+  container-type: inline-size;
+  font: 13px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #c7c7cb;
+}
+
+.composer fieldset {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid #373739;
+  border-radius: 22px;
+  background: #0E0E0E;
+  box-shadow: 0 4px 16px #0002;
+  transition: border-color 160ms;
+}
+
+.composer fieldset:focus-within { border-color: #555559; }
+.composer textarea {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  min-height: 54px;
+  max-height: 160px;
+  padding: 14px 16px 4px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.composer textarea::placeholder { color: var(--text-muted); }
+.composer-bar, .composer-files {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px 16px;
+}
+
+.composer-files { flex-wrap: wrap; padding: 16px 16px 0; }
+.composer :is(button, label) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 160ms, color 160ms;
+}
+
+.composer :is(.composer-folder, label, .composer-files button) { padding: 0 8px; }
+.composer .composer-folder { margin-right: auto; }
+.composer svg { flex: none; }
+.composer span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer label { position: relative; flex: none; }
+.composer select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.composer label:focus-within { outline: 2px solid var(--text); }
+.composer :is(button:enabled:hover, label:hover, .composer-files button) { background: #ffffff10; color: white; }
+.composer button.composer-send { background: #eeeef0; color: #171719; border-radius: 6px; flex: none; }
+.composer button.composer-send:enabled:hover { background: white; color: black; }
+.composer button.composer-send:disabled {
+  background: repeating-linear-gradient(135deg, #ffffff08 0 2px, transparent 2px 5px), #313134;
+  color: #858589;
+  cursor: not-allowed;
+}
+.composer [role] { padding: 8px 16px; overflow-wrap: anywhere; }
+.composer [role="alert"] { color: #fda4af; }
+
+@container (max-width: 400px) {
+  .composer :is(.composer-folder, label) { width: 28px; padding: 0; }
+  .composer-bar > :is(button, label) > :is(span, svg:last-child) { display: none; }
+  .composer-bar button > svg:only-child { display: block; }
+}
+
+@supports (appearance: base-select) {
+  .composer select, .composer select::picker(select) { appearance: base-select; }
+  .composer select::picker(select) {
+    width: min(268px, 95vw);
+    padding: 2px;
+    border: 1px solid #403c4c;
+    border-radius: 7px;
+    background: #171422;
+    color: #efecfa;
+    font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
+    box-shadow: 0 6px 18px #0004;
   }
+  .composer option {
+    position: relative;
+    display: block;
+    padding: 5px 24px 5px 8px;
+    border-radius: 5px;
+    white-space: normal;
+    cursor: pointer;
+  }
+  .composer option:is(:hover, :focus-visible) { background: #302d3c; }
+  .composer option span { display: block; white-space: normal; color: #c1bdcb; font-size: 11px; }
+  .composer option::checkmark { position: absolute; right: 8px; top: 5px; color: #ae91ff; }
 }

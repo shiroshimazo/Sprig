@@ -1,6 +1,6 @@
 import type { IBufferCell, ITheme } from "@xterm/xterm";
 
-export const terminalDefaultBackground = "#131314";
+export const terminalDefaultBackground = "#000000";
 
 const ansiColors = [
   ["black", "#2e3436"], ["red", "#cc0000"], ["green", "#4e9a06"], ["yellow", "#c4a000"],
