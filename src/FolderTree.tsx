@@ -26,7 +26,6 @@ type CacheEntry = {
 
 type FolderTreeProps = {
   path: string;
-  name?: string;
   activePath: string | null;
   onOpenFile: (path: string) => void;
   changeEntry: ChangeTreeEntry;
@@ -51,7 +50,7 @@ function isContextMenuTarget(target: EventTarget | null) {
   return target instanceof Element && !!target.closest(".context-menu");
 }
 
-export default function FolderTree({ path, name = path, activePath, onOpenFile, changeEntry, creation, onCreationDone, changedPaths = [], refreshToken, onFilesChanged }: FolderTreeProps) {
+export default function FolderTree({ path, activePath, onOpenFile, changeEntry, creation, onCreationDone, changedPaths = [], refreshToken, onFilesChanged }: FolderTreeProps) {
   const cache = useRef(new Map<string, CacheEntry>());
   const pending = useRef(new Set<string>());
   const reload = useRef(new Set<string>());
@@ -203,6 +202,8 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
   useEffect(() => () => {
     if (debounce.current !== null) window.clearTimeout(debounce.current);
   }, []);
+
+  useEffect(() => { void load(path); }, [path, load]);
 
   // The manual refresh only re-reads the folders that are already loaded, so
   // the tree keeps its expansion, its selection and its open file.
@@ -437,11 +438,10 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
     );
   };
 
-  const renderFolder = (entry: FileEntry, isRoot = false): ReactNode => {
-    const { path: folderPath, name: folderName } = entry;
+  const renderContents = (folderPath: string): ReactNode => {
     const cached = cache.current.get(folderPath);
     let children: ReactNode;
-    if (!expanded.has(folderPath)) {
+    if (folderPath !== path && !expanded.has(folderPath)) {
       children = null;
     } else if (cached?.entries) {
       // A folder that is re-read keeps its entries on screen, so the tree
@@ -461,10 +461,8 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
         <FileTreeFile value={`${folderPath}${LOADING_SUFFIX}`} name="Loading folder…" disabled />
       );
     }
-    const changedFolder = !isRoot && changed.has(folderPath);
     return (
-      <FileTreeFolder key={folderPath} value={folderPath} name={folderName} content={renameField(entry)} title={changedFolder ? `${folderPath} — not committed yet` : folderPath} className={changedFolder ? "file-tree-row--changed" : undefined}
-        onItemMenu={(position) => setMenu({ ...position, entry })}>
+      <>
         {draft?.parent === folderPath && <FileTreeFile value={`${folderPath}::create`} name={`New ${draft.kind}`} content={
           <form className="inline-create" noValidate onSubmit={(event) => { event.preventDefault(); void submitCreation(); }} onKeyDown={(event) => {
             event.stopPropagation();
@@ -488,6 +486,17 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
           </form>
         } />}
         {children}
+      </>
+    );
+  };
+
+  const renderFolder = (entry: FileEntry): ReactNode => {
+    const { path: folderPath, name: folderName } = entry;
+    const changedFolder = changed.has(folderPath);
+    return (
+      <FileTreeFolder key={folderPath} value={folderPath} name={folderName} content={renameField(entry)} title={changedFolder ? `${folderPath} — not committed yet` : folderPath} className={changedFolder ? "file-tree-row--changed" : undefined}
+        onItemMenu={(position) => setMenu({ ...position, entry })}>
+        {renderContents(folderPath)}
       </FileTreeFolder>
     );
   };
@@ -502,7 +511,7 @@ export default function FolderTree({ path, name = path, activePath, onOpenFile, 
       onExpandedChange={handleExpand}
       indent={18}
     >
-      {renderFolder({ path, name, isDirectory: true, isSymlink: false }, true)}
+      {renderContents(path)}
     </FileTree>
     <FileTreeMenu root={path} target={menu} dismiss={(restoreFocus) => {
       if (restoreFocus) menu?.opener.focus({ preventScroll: true });

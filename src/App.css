@@ -38,10 +38,6 @@ body {
   margin: 0;
 }
 
-.creation-actions { display: flex; gap: 6px; }
-.creation-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 4px; border: 0; border-radius: 6px; color: var(--text); background: transparent; cursor: pointer; }
-.creation-actions button:not(:disabled):hover { color: #fff; }
-.creation-actions button:disabled { color: var(--text-muted); cursor: default; }
 .inline-create { padding: 3px 8px 3px 0; }
 .inline-create-label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--text-muted); }
 .inline-create-field { position: relative; }
@@ -199,6 +195,8 @@ p {
 .file-actions { position: relative; }
 
 .file-menu {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -259,7 +257,6 @@ p {
   gap: 10px;
   min-height: 30px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--border);
   background: var(--background);
   line-height: 1;
 }
@@ -309,10 +306,6 @@ p {
 
 .toolbar--windows .toolbar-main {
   padding-inline-end: 8px;
-}
-
-.toolbar-leading--split + .toolbar-main {
-  border-left: 1px solid var(--border);
 }
 
 .toolbar .file-actions > button,
@@ -440,19 +433,6 @@ p {
   outline-offset: -2px;
 }
 
-.resize-handle--vertical {
-  position: relative;
-  border-inline-start: 1px solid var(--border);
-}
-
-.resize-handle--vertical::after {
-  position: absolute;
-  inset: calc(var(--workspace-header-height) - 1px) 0 auto;
-  height: 1px;
-  background: var(--border);
-  content: "";
-}
-
 .resize-handle--horizontal {
   border-block-start: 1px solid var(--border);
 }
@@ -492,42 +472,6 @@ p {
   min-height: 0;
   overflow: auto;
   padding: 4px;
-}
-
-.sidebar-switch {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  padding: 8px;
-}
-
-.sidebar-switch button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.sidebar-switch button:hover {
-  color: var(--text);
-}
-
-.sidebar-switch button[aria-pressed="true"] {
-  color: var(--text);
-}
-
-.sidebar-switch button:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
 }
 
 .beui-shared-bg {
@@ -804,28 +748,21 @@ p {
   gap: 4px 12px;
   min-height: 38px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
 }
+
+.terminal > .panel-header { border-bottom: 1px solid var(--border); }
 
 .panel-header h2 {
   font-size: 14px;
   font-weight: 600;
 }
 
-.sidebar > .panel-header,
 .workbench > :is(.editor, .commit-history) > .panel-header {
   height: var(--workspace-header-height);
   padding-block: 8px;
   flex-wrap: nowrap;
   overflow-x: auto;
   white-space: nowrap;
-}
-
-.sidebar .creation-actions { flex-shrink: 0; }
-
-@container (max-width: 200px) {
-  .sidebar > .panel-header { padding-inline: 4px; gap: 2px; }
-  .sidebar .creation-actions { gap: 2px; }
 }
 
 .cursor-position {
@@ -1318,8 +1255,6 @@ body.terminal-dragging * {
 @media (pointer: coarse) {
   .workspace-file-tree { zoom: 100%; }
   .file-tree-row { height: 44px; min-height: 44px; }
-  .creation-actions button { min-width: 44px; min-height: 44px; }
-  .sidebar-switch button { width: 44px; height: 44px; }
   .window-controls { padding-right: 0; }
   .toolbar .file-actions > button,
   .toolbar .panel-actions > button,
@@ -1339,7 +1274,6 @@ body.terminal-dragging * {
   .image-view-toggle { min-height: 44px; padding: 0 12px; }
   .dialog-error button { min-width: 44px; min-height: 44px; }
   .terminal-suggestions button { min-height: 44px; }
-  .sidebar > .panel-header,
   .workbench > :is(.editor, .commit-history) > .panel-header {
     height: auto;
     min-height: var(--workspace-header-height);

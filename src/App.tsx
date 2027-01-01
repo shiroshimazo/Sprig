@@ -8,7 +8,7 @@ import type { DetachedWindowMessage } from "./terminalRelay";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, ArrowUpRightIcon, CommandLineIcon, File01Icon, FilePlusIcon, Folder01Icon, FolderOpenIcon, FolderPlusIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowUpRightIcon, CommandLineIcon, File01Icon, Folder01Icon, FolderOpenIcon, GitBranchIcon, Globe02Icon, Menu01Icon, MultiplicationSignIcon, PlusSignIcon, SaveIcon, SidebarLeftIcon, TerminalIcon, WindowsNewIcon } from "@hugeicons/core-free-icons";
 import { beyondDragThreshold, isOutsideWindow, type WindowBounds } from "./terminalDrag";
 import ResizeHandle from "./ResizeHandle";
 import FolderTree from "./FolderTree";
@@ -302,7 +302,6 @@ function App() {
   const [invalidated, setInvalidated] = useState<{ paths: string[] } | null>(null);
   const [promptPath, setPromptPath] = useState<string | null>(null);
   const prompt = useRef<HTMLDialogElement>(null);
-  const folderName = folderPath?.split(/[\\/]/).filter(Boolean).pop() ?? folderPath;
   const answer = useRef<((choice: "save" | "discard" | "cancel") => void) | null>(null);
   const guarding = useRef(false);
 
@@ -651,7 +650,7 @@ function App() {
         className={windows ? "toolbar toolbar--windows" : "toolbar"}
         style={windows && sidebarVisible ? { gridTemplateColumns: `${sidebarWidth}% minmax(0, 1fr)` } : undefined}
       >
-        <div className={windows && sidebarVisible ? "toolbar-leading toolbar-leading--split" : "toolbar-leading"}>
+        <div className="toolbar-leading">
           <WindowControls />
           <div className="file-actions" aria-label="File actions" ref={fileMenuRef}>
             <button
@@ -694,6 +693,18 @@ function App() {
                   <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
                   Quick Open
                 </button>
+                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setSidebarVisible(true); setSidebarMode(sidebarMode === "files" ? "source" : "files"); }}>
+                  <HugeiconsIcon icon={sidebarMode === "files" ? GitBranchIcon : File01Icon} size={16} aria-hidden="true" focusable="false" />
+                  {sidebarMode === "files" ? "Source Control" : "Files"}
+                </button>
+                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setTerminalVisible(!terminalVisible); }}>
+                  <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
+                  {terminalVisible ? "Hide Terminal" : "Show Terminal"}
+                </button>
+                <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("browser"); }}>
+                  <HugeiconsIcon icon={Globe02Icon} size={16} aria-hidden="true" focusable="false" />
+                  Open Browser
+                </button>
                 <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("editor"); }}>
                   <HugeiconsIcon icon={WindowsNewIcon} size={16} aria-hidden="true" focusable="false" />
                   New Window
@@ -711,18 +722,7 @@ function App() {
             aria-hidden="true"
             onDoubleClick={() => { if (isTauri()) void getCurrentWindow().toggleMaximize().catch(() => {}); }}
           />
-          <div className="panel-actions" aria-label="Panel visibility">
-            {!windows && sidebarToggle}
-            <button
-              aria-label={terminalVisible ? "Hide terminal" : "Show terminal"}
-              title={terminalVisible ? "Hide terminal" : "Show terminal"}
-              aria-controls="terminal-panel"
-              aria-expanded={terminalVisible}
-              onClick={() => setTerminalVisible(!terminalVisible)}
-            >
-              <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
-            </button>
-          </div>
+          {!windows && <div className="panel-actions">{sidebarToggle}</div>}
         </div>
       </header>
 
@@ -734,19 +734,9 @@ function App() {
       )}
       <div className="workspace" style={{ gridTemplateColumns: sidebarVisible ? `${sidebarWidth}% 4px minmax(0, 1fr)` : "minmax(0, 1fr)" }}>
         <aside id="files-panel" className="sidebar" hidden={!sidebarVisible} aria-labelledby="files-heading">
-          <div className="panel-header">
-            <h2 id="files-heading">{sidebarMode === "files" ? "Files" : "Source Control"}</h2>
-            {sidebarMode === "files" && <div className="creation-actions">
-              <button type="button" disabled={!folderPath} title="New file" aria-label="New file" onClick={() => startCreation("file")}>
-                <HugeiconsIcon icon={FilePlusIcon} size={16} aria-hidden="true" focusable="false" />
-              </button>
-              <button type="button" disabled={!folderPath} title="New folder" aria-label="New folder" onClick={() => startCreation("folder")}>
-                <HugeiconsIcon icon={FolderPlusIcon} size={16} aria-hidden="true" focusable="false" />
-              </button>
-            </div>}
-          </div>
+          <h2 id="files-heading" className="sr-only">{sidebarMode === "files" ? "Files" : "Source Control"}</h2>
           <div className="sidebar-content">
-            {sidebarMode === "source" ? <SourceControl control={sourceControl} path={folderPath} /> : folderPath ? <FolderTree key={folderPath} path={folderPath} name={folderName ?? folderPath} activePath={filePath} onOpenFile={openFile} changeEntry={changeTreeEntry} creation={creation} onCreationDone={() => { setCreation(null); bumpGitStatus(); }} changedPaths={changedPaths} refreshToken={treeRefresh} onFilesChanged={bumpGitStatus} /> : (
+            {sidebarMode === "source" ? <SourceControl control={sourceControl} path={folderPath} /> : folderPath ? <FolderTree key={folderPath} path={folderPath} activePath={filePath} onOpenFile={openFile} changeEntry={changeTreeEntry} creation={creation} onCreationDone={() => { setCreation(null); bumpGitStatus(); }} changedPaths={changedPaths} refreshToken={treeRefresh} onFilesChanged={bumpGitStatus} /> : (
               <div className="sidebar-empty">
                 <p>No folder open.</p>
                 <p>Choose a folder to browse files and start editing.</p>
@@ -754,38 +744,15 @@ function App() {
               </div>
             )}
           </div>
-          <div className="sidebar-switch" aria-label="Sidebar controls">
-            <button
-              type="button"
-              aria-pressed={sidebarMode === "files"}
-              aria-label="Files"
-              title="Files"
-              onClick={() => setSidebarMode("files")}
-            >
-              <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={sidebarMode === "source"}
-              aria-label="Source Control"
-              title="Source Control"
-              onClick={() => setSidebarMode("source")}
-            >
-              <HugeiconsIcon icon={GitBranchIcon} size={16} aria-hidden="true" focusable="false" />
-            </button>
-            <button type="button" disabled={windowPending} aria-label="Open browser" title="Open browser" onClick={() => void openNewWindow("browser")}>
-              <HugeiconsIcon icon={Globe02Icon} size={16} aria-hidden="true" focusable="false" />
-            </button>
-          </div>
         </aside>
         {sidebarVisible && <ResizeHandle panel="files-panel" label="Resize sidebar" orientation="vertical" value={sidebarWidth} onResize={setSidebarWidth} />}
 
         <main className="workbench" style={{ gridTemplateRows: terminalVisible ? `minmax(0, 1fr) 4px ${terminalHeight}%` : "minmax(0, 1fr)" }}>
           {sidebarMode === "source" && <CommitHistory control={sourceControl} />}
           <section id="editor-pane" className="editor" inert={entryChangePending} style={sidebarMode === "source" ? { display: "none" } : undefined} role="tabpanel" aria-labelledby={filePath ? fileTabId(filePath) : "editor-heading"}>
-            <div className="panel-header">
-              <h2 id="editor-heading">Editor</h2>
-              {openTabs.length > 0 && (
+            <h2 className="sr-only" id="editor-heading">Editor</h2>
+            {openTabs.length > 0 && (
+              <div className="panel-header">
                 <div className="file-tabs" role="tablist" aria-label="Open files">
                   {openTabs.map((tabPath) => {
                     const doc = documents.current.get(tabPath);
@@ -829,14 +796,14 @@ function App() {
                     );
                   })}
                 </div>
-              )}
-              {filePath && imageType === "image/svg+xml" && (
-                <button className="image-view-toggle" type="button" disabled={loadingPath === filePath} onClick={() => void activateFile(filePath, !!previewType)}>
-                  {previewType ? "Show Source" : "Show Preview"}
-                </button>
-              )}
-              {filePath && !previewType && <CursorPosition ref={cursorPosition} />}
-            </div>
+                {filePath && imageType === "image/svg+xml" && (
+                  <button className="image-view-toggle" type="button" disabled={loadingPath === filePath} onClick={() => void activateFile(filePath, !!previewType)}>
+                    {previewType ? "Show Source" : "Show Preview"}
+                  </button>
+                )}
+                {filePath && !previewType && <CursorPosition ref={cursorPosition} />}
+              </div>
+            )}
             {loadingPath && <p className="file-message" role="status">Opening {loadingPath}...</p>}
             {fileError && (
               <div className="file-error">
