@@ -7,7 +7,6 @@ export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const VALIDATION_TOAST_MESSAGE = "Please fix the highlighted fields.";
 
 export const ENTRY_NAME_HINT = 'Cannot use \\ / : * ? " < > |.';
-export const PROMPT_HINT = `Up to ${MAX_PROMPT_LENGTH} characters.`;
 export const COMMIT_MESSAGE_HINT = `Up to ${MAX_COMMIT_MESSAGE_LENGTH} characters. Ctrl+Enter commits staged changes.`;
 
 const FORBIDDEN_ENTRY_CHARACTERS = /[\\/:*?"<>|\u0000-\u001f\u007f]/;

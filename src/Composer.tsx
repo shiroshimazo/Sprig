@@ -15,7 +15,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { fileName } from "./filePaths";
 import { isWindows } from "./lib/platform";
-import { getPromptError, MAX_PROMPT_LENGTH, PROMPT_HINT, VALIDATION_TOAST_MESSAGE } from "./Validation";
+import { getPromptError, VALIDATION_TOAST_MESSAGE } from "./Validation";
 import { toast } from "./components/ui/toast-stack";
 import "./Composer.css";
 
@@ -28,7 +28,6 @@ const modes = [
 
 const HEADING_ID = "composer-heading";
 const FIELD_ID = "composer-message";
-const HINT_ID = "composer-message-hint";
 const ERROR_ID = "composer-message-error";
 const FOLDER_ERROR = "Choose a folder first.";
 const ATTACH_ERROR = "Could not attach files. Try again.";
@@ -55,10 +54,9 @@ export default function Composer({ folder, chooseFolder, onSend }: {
   const [actionError, setActionError] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
 
-  const promptError = getPromptError(text);
+  const promptError = text.trim() ? getPromptError(text) : null;
   const fieldError = touched ? promptError : null;
   const error = fieldError ?? actionError;
-  const fieldLength = [...text.trim()].length;
 
   useEffect(() => {
     if (!folder) return;
@@ -102,6 +100,10 @@ export default function Composer({ folder, chooseFolder, onSend }: {
   async function send() {
     if (busy) return;
     setTouched(true);
+    if (!text.trim()) {
+      field.current?.focus();
+      return;
+    }
     if (getPromptError(text)) {
       toast.error(VALIDATION_TOAST_MESSAGE);
       field.current?.focus();
@@ -132,7 +134,6 @@ export default function Composer({ folder, chooseFolder, onSend }: {
 
   return <div className="composer" data-style="studio">
     <h2 className="composer-heading" id={HEADING_ID}>Prompt Codex</h2>
-    <label className="composer-label" htmlFor={FIELD_ID}>Message</label>
     <fieldset disabled={!!busy} aria-labelledby={HEADING_ID}>
       {files.length > 0 && <div className="composer-files">
         {files.map(path => <button type="button" key={path} title={path} aria-label={`Remove ${path}`} onClick={() => setFiles(files.filter(file => file !== path))}>
@@ -144,9 +145,10 @@ export default function Composer({ folder, chooseFolder, onSend }: {
         ref={field}
         rows={1}
         placeholder="Fix the failing test"
+        aria-label="Message"
         value={text}
         aria-invalid={fieldError ? "true" : undefined}
-        aria-describedby={error ? `${HINT_ID} ${ERROR_ID}` : HINT_ID}
+        aria-describedby={error ? ERROR_ID : undefined}
         onBlur={() => setTouched(true)}
         onChange={event => setText(event.target.value)}
         onKeyDown={event => {
@@ -179,10 +181,6 @@ export default function Composer({ folder, chooseFolder, onSend }: {
         </button>
       </div>
     </fieldset>
-    <div className="composer-meta">
-      <p className="composer-hint" id={HINT_ID}>{PROMPT_HINT}</p>
-      <span className="composer-count" aria-hidden="true">{fieldLength} / {MAX_PROMPT_LENGTH}</span>
-    </div>
     {error && <p className="composer-error" role="alert" id={ERROR_ID}>
       <Icon icon={AlertCircleIcon} size={16} aria-hidden="true" />
       <span>{error}</span>
