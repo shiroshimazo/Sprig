@@ -158,6 +158,10 @@
   flex: none;
 }
 
+.composer :is(.composer-folder, .composer-mode) > span {
+  color: #FFFFFF;
+}
+
 .composer .composer-folder > span,
 .composer .composer-mode > span,
 .composer .composer-files button > span {

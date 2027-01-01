@@ -590,8 +590,76 @@ function App() {
         </div>
       )}
       <div className="workspace" style={{
-        gridTemplateColumns: `${sidebarVisible ? `${sidebarWidth}% 8px` : ""} minmax(0, 1fr) ${rightVisible ? "21%" : ""}`,
+        gridTemplateColumns: `${sidebarVisible ? `minmax(min-content, ${sidebarWidth}%) 8px` : "max-content"} minmax(0, 1fr) ${rightVisible ? "21%" : ""}`,
       }}>
+        <div className="workspace-controls">
+          <WindowControls />
+          <div className="file-actions" aria-label="File actions" ref={fileMenuRef}>
+            <button
+              ref={fileMenuButton}
+              aria-label={!sidebarVisible ? "Expand left sidebar" : fileMenuOpen ? "Close file menu" : "Open file menu"}
+              aria-haspopup={sidebarVisible ? "menu" : undefined}
+              aria-expanded={fileMenuOpen}
+              aria-controls={sidebarVisible ? "file-menu" : "left-panel"}
+              title={sidebarVisible ? "File menu" : "Expand left sidebar"}
+              onClick={() => sidebarVisible ? setFileMenuOpen((open) => !open) : setLeftPanel("blank")}
+            >
+              {sidebarVisible ? <HugeiconsIcon icon={Menu01Icon} size={16} aria-hidden="true" /> : (
+                <svg className="sidebar-expand-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 5 V5 Q4 5 8 5 H16 Q20 5 20 5 V5 M4 12 L20 12 M4 19 V19 Q4 19 8 19 H16 Q20 19 20 19 V19" />
+                </svg>
+              )}
+            </button>
+            {fileMenuOpen && (
+              <div className="file-menu" id="file-menu" role="menu" aria-label="File actions">
+                <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("file"); }}>
+                  <HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden="true" focusable="false" />
+                  New File
+                </button>
+                <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("folder"); }}>
+                  <HugeiconsIcon icon={Folder01Icon} size={16} aria-hidden="true" focusable="false" />
+                  New Folder
+                </button>
+                <button role="menuitem" disabled={!filePath || !!previewType || savePending} onClick={() => { setFileMenuOpen(false); void saveFile(); }}>
+                  <HugeiconsIcon icon={SaveIcon} size={16} aria-hidden="true" focusable="false" />
+                  {savePending ? "Saving..." : "Save"}
+                </button>
+                <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(false); }}>
+                  <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
+                  Open File
+                </button>
+                <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(true); }}>
+                  <HugeiconsIcon icon={FolderOpenIcon} size={16} aria-hidden="true" focusable="false" />
+                  Open Folder
+                </button>
+                <button role="menuitem" disabled={dialogPending || !folderPath} aria-keyshortcuts="Control+P Meta+P" title={folderPath ? "Quick Open (Ctrl+P)" : "Open a folder first"} onClick={() => {
+                  fileMenuButton.current?.focus();
+                  showQuickOpen();
+                }}>
+                  <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
+                  Quick Open
+                </button>
+                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setLeftPanel(sourceVisible ? "blank" : "source"); }}>
+                  <HugeiconsIcon icon={GitBranchIcon} size={16} aria-hidden="true" focusable="false" />
+                  {sourceVisible ? "Show Editor" : "Source Control"}
+                </button>
+                <button role="menuitem" onClick={() => { setFileMenuOpen(false); setTerminalVisible(!terminalVisible); }}>
+                  <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
+                  {terminalVisible ? "Hide Terminal" : "Show Terminal"}
+                </button>
+                <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("browser"); }}>
+                  <HugeiconsIcon icon={Globe02Icon} size={16} aria-hidden="true" focusable="false" />
+                  Open Browser
+                </button>
+                <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("editor"); }}>
+                  <HugeiconsIcon icon={WindowsNewIcon} size={16} aria-hidden="true" focusable="false" />
+                  New Window
+                </button>
+              </div>
+            )}
+            {dialogPending && <span className="toolbar-note" role="status">Dialog open…</span>}
+          </div>
+        </div>
         <aside id="left-panel" className="sidebar" hidden={!sidebarVisible} aria-label="Left sidebar">
           <div className="sidebar-content">
             {creation && folderPath && (
@@ -604,78 +672,21 @@ function App() {
 
         <main className="workbench" style={{ gridTemplateRows: terminalVisible ? `auto minmax(0, 1fr) 4px ${terminalHeight}%` : "auto minmax(0, 1fr)" }}>
           <div className="panel-actions">
-            <WindowControls />
-            <div className="file-actions" aria-label="File actions" ref={fileMenuRef}>
+            {sidebarVisible && (
               <button
-                ref={fileMenuButton}
-                aria-label={fileMenuOpen ? "Close file menu" : "Open file menu"}
-                aria-haspopup="menu"
-                aria-expanded={fileMenuOpen}
-                aria-controls="file-menu"
-                title="File menu"
-                onClick={() => setFileMenuOpen((open) => !open)}
+                aria-label="Collapse left sidebar"
+                title="Collapse left sidebar"
+                aria-controls="left-panel"
+                aria-expanded="true"
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  setLeftPanel(null);
+                  fileMenuButton.current?.focus();
+                }}
               >
-                <HugeiconsIcon icon={Menu01Icon} size={13} aria-hidden="true" focusable="false" />
+                <HugeiconsIcon icon={LayoutAlignRightIcon} size={18} aria-hidden="true" />
               </button>
-              {fileMenuOpen && (
-                <div className="file-menu" id="file-menu" role="menu" aria-label="File actions">
-                  <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("file"); }}>
-                    <HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden="true" focusable="false" />
-                    New File
-                  </button>
-                  <button role="menuitem" disabled={dialogPending || !folderPath} onClick={() => { setFileMenuOpen(false); startCreation("folder"); }}>
-                    <HugeiconsIcon icon={Folder01Icon} size={16} aria-hidden="true" focusable="false" />
-                    New Folder
-                  </button>
-                  <button role="menuitem" disabled={!filePath || !!previewType || savePending} onClick={() => { setFileMenuOpen(false); void saveFile(); }}>
-                    <HugeiconsIcon icon={SaveIcon} size={16} aria-hidden="true" focusable="false" />
-                    {savePending ? "Saving..." : "Save"}
-                  </button>
-                  <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(false); }}>
-                    <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
-                    Open File
-                  </button>
-                  <button role="menuitem" disabled={dialogPending} onClick={() => { setFileMenuOpen(false); void selectPath(true); }}>
-                    <HugeiconsIcon icon={FolderOpenIcon} size={16} aria-hidden="true" focusable="false" />
-                    Open Folder
-                  </button>
-                  <button role="menuitem" disabled={dialogPending || !folderPath} aria-keyshortcuts="Control+P Meta+P" title={folderPath ? "Quick Open (Ctrl+P)" : "Open a folder first"} onClick={() => {
-                    fileMenuButton.current?.focus();
-                    showQuickOpen();
-                  }}>
-                    <HugeiconsIcon icon={File01Icon} size={16} aria-hidden="true" focusable="false" />
-                    Quick Open
-                  </button>
-                  <button role="menuitem" onClick={() => { setFileMenuOpen(false); setLeftPanel(sourceVisible ? "blank" : "source"); }}>
-                    <HugeiconsIcon icon={GitBranchIcon} size={16} aria-hidden="true" focusable="false" />
-                    {sourceVisible ? "Show Editor" : "Source Control"}
-                  </button>
-                  <button role="menuitem" onClick={() => { setFileMenuOpen(false); setTerminalVisible(!terminalVisible); }}>
-                    <HugeiconsIcon icon={TerminalIcon} size={16} aria-hidden="true" focusable="false" />
-                    {terminalVisible ? "Hide Terminal" : "Show Terminal"}
-                  </button>
-                  <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("browser"); }}>
-                    <HugeiconsIcon icon={Globe02Icon} size={16} aria-hidden="true" focusable="false" />
-                    Open Browser
-                  </button>
-                  <button role="menuitem" disabled={windowPending} onClick={() => { setFileMenuOpen(false); void openNewWindow("editor"); }}>
-                    <HugeiconsIcon icon={WindowsNewIcon} size={16} aria-hidden="true" focusable="false" />
-                    New Window
-                  </button>
-                </div>
-              )}
-              {dialogPending && <span className="toolbar-note" role="status">Dialog open…</span>}
-            </div>
-
-            <button
-              aria-label={sidebarVisible ? "Collapse left sidebar" : "Expand left sidebar"}
-              title={sidebarVisible ? "Collapse left sidebar" : "Expand left sidebar"}
-              aria-controls="left-panel"
-              aria-expanded={sidebarVisible}
-              onClick={() => setLeftPanel(sidebarVisible ? null : "blank")}
-            >
-              <HugeiconsIcon icon={sidebarVisible ? LayoutAlignRightIcon : LayoutAlignLeftIcon} size={18} aria-hidden="true" />
-            </button>
+            )}
             <div
               className="toolbar-spacer"
               data-tauri-drag-region

@@ -24,7 +24,8 @@
 
 ## Visual direction
 
-- Dense, dark workbench. Minimal chrome, restrained neutral palette, Cascadia Mono everywhere, one light primary action and semantic status colors.
+- Dense, dark workbench. Minimal chrome, restrained neutral palette, one light primary action and semantic status colors.
+- Use SF Pro for the interface with a system font fallback. Keep Cascadia Code in the editor and Cascadia Mono in the terminal.
 - Existing component styles are reused; do not restyle working parts without a rule-driven reason.
 
 ## Design tokens

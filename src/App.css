@@ -7,7 +7,7 @@
   --changed: #4ade80;
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: "SF Pro", "SF Pro Text", "SF Pro Display", -apple-system, system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   font-weight: 400;
@@ -265,7 +265,7 @@ p {
   min-height: 44px;
 }
 
-.panel-actions .file-actions > button {
+.workspace-controls .file-actions > button {
   min-width: 25px;
   min-height: 25px;
   padding: 2px;
@@ -273,6 +273,20 @@ p {
   border: 0;
   border-radius: 6px;
   box-shadow: var(--shadow-xs);
+}
+
+.sidebar-expand-icon path {
+  --sidebar-shape: path("M3 12 V8 Q3 3 8 3 H16 Q21 3 21 8 V12 M8 8 L8 16 M3 12 V16 Q3 21 8 21 H16 Q21 21 21 16 V12");
+  animation: collapse-sidebar-icon 180ms ease-out;
+  transition: d 180ms ease-out;
+}
+
+@keyframes collapse-sidebar-icon {
+  from { d: var(--sidebar-shape); }
+}
+
+.file-actions > button:is(:hover, :focus-visible) .sidebar-expand-icon path {
+  d: var(--sidebar-shape);
 }
 
 .window-controls {
@@ -344,7 +358,7 @@ p {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 2px 4px 2px 12px;
+  padding: 2px 4px;
 }
 
 .file-actions button,
@@ -418,9 +432,25 @@ p {
 
 .workspace {
   --workspace-header-height: 45px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-auto-flow: column;
   padding: 8px;
   display: grid;
   min-height: 0;
+}
+
+.workspace-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding-right: 8px;
+}
+
+.workspace > .resize-handle,
+.workbench,
+.right-panel {
+  grid-row: 1 / -1;
 }
 
 .sidebar {
@@ -1234,7 +1264,7 @@ body.terminal-dragging * {
   .workspace-file-tree { zoom: 100%; }
   .file-tree-row { height: 44px; min-height: 44px; }
   .window-controls { padding-right: 0; }
-  .panel-actions .file-actions > button,
+  .workspace-controls .file-actions > button,
   .file-actions button,
   .panel-actions > button {
     min-width: 44px;
