@@ -352,7 +352,9 @@ p {
   inset: -5px;
 }
 
-.traffic svg {
+.window-controls .traffic svg {
+  width: 10px;
+  height: 10px;
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
